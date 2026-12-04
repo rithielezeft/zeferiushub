@@ -44,7 +44,13 @@ export interface Segment {
   extras?: SegmentId[]
   /** Exemplos usados nos campos (título da OS, materiais, orçamento…), de acordo com o ramo. */
   examples?: Examples
+  /** Páginas (módulos) que o ramo usa. Sem a lista, o ramo usa todas. */
+  modules?: ModuleKey[]
 }
+
+export type ModuleKey = 'clients' | 'quotes' | 'orders' | 'contracts' | 'agenda' | 'finance' | 'stock' | 'sales' | 'chat'
+export const ALL_MODULES: ModuleKey[] = ['clients', 'orders', 'quotes', 'contracts', 'agenda', 'finance', 'stock', 'sales', 'chat']
+const RETAIL_MODULES: ModuleKey[] = ['clients', 'sales', 'stock', 'finance', 'quotes', 'chat']
 
 export interface Examples {
   service: string
@@ -253,6 +259,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   salao: {
     id: 'salao',
     examples: { service: 'Corte e escova', material: 'Coloração (tubo)', materials: '1 tubo de coloração, 1 oxidante, máscara…', quote: 'Pacote noiva', contract: 'Plano mensal de escova', product: 'Shampoo profissional 1 L', closing: 'Procedimento realizado, cuidados em casa…', company: 'Studio Silva' },
+    modules: ['clients', 'orders', 'agenda', 'sales', 'stock', 'finance', 'chat'],
     label: 'Salão de beleza / estética',
     description: 'Atendimentos com serviço e profissional',
     orderLabel: 'Atendimento',
@@ -303,6 +310,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
     asset: null,
     orderFields: [{ key: 'delivery', label: 'Entrega / retirada', type: 'select', options: ['Retirada na loja', 'Entrega', 'Correios'] }],
     retail: true,
+    modules: RETAIL_MODULES,
     productCategories: ['Camisetas', 'Calças', 'Vestidos', 'Blusas', 'Shorts e saias', 'Moda íntima', 'Calçados', 'Acessórios', 'Infantil'],
     productFields: [
       { key: 'tamanho', label: 'Tamanho', type: 'select', options: ['PP', 'P', 'M', 'G', 'GG', 'XG', 'Único', '34', '36', '38', '40', '42', '44', '46', '48', '2', '4', '6', '8', '10', '12', '14', '16'] },
@@ -323,6 +331,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
     asset: null,
     orderFields: [{ key: 'gift_wrap', label: 'Embrulho para presente', type: 'select', options: ['Não', 'Sim'] }],
     retail: true,
+    modules: RETAIL_MODULES,
     productCategories: ['Bonecas', 'Carrinhos', 'Jogos de tabuleiro', 'Pelúcias', 'Educativos', 'Bebês', 'Montar / blocos', 'Ao ar livre', 'Eletrônicos'],
     productFields: [
       { key: 'faixa_etaria', label: 'Faixa etária', type: 'select', options: ['0 a 2 anos', '3 a 5 anos', '6 a 8 anos', '9 a 12 anos', '12+ anos', 'Adulto'] },
@@ -342,6 +351,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
     asset: null,
     orderFields: [],
     retail: true,
+    modules: RETAIL_MODULES,
     productCategories: ['Cozinha', 'Mesa posta', 'Organização', 'Limpeza', 'Banheiro', 'Decoração', 'Eletroportáteis', 'Ferramentas', 'Presentes'],
     productFields: [
       { key: 'material', label: 'Material' },
@@ -361,6 +371,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
     asset: null,
     orderFields: [],
     retail: true,
+    modules: RETAIL_MODULES,
     productCategories: [],
     productFields: [],
   },
@@ -403,8 +414,12 @@ export function composeSegment(primaryId: string | null | undefined, extraIds: s
     productCategories: [...new Set(all.flatMap((x) => x.productCategories ?? []))],
     retail: base.retail,
     extras: extras.map((x) => x.id),
+    modules: [...new Set(all.flatMap((x) => x.modules ?? ALL_MODULES))],
   }
 }
+
+/** Páginas que o ramo (com os ramos adicionais) usa por padrão. */
+export const segmentModules = (s: Pick<Segment, 'modules'>): ModuleKey[] => s.modules ?? ALL_MODULES
 
 /** Exemplos de preenchimento do ramo (cai no ramo geral se faltar). */
 export function examplesOf(seg: Pick<Segment, 'id' | 'examples'> | null | undefined): Examples {

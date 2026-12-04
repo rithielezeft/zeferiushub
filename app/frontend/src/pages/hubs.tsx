@@ -1,6 +1,6 @@
 import { IllustratedTile, TILE_COLORS } from '../components/IllustratedTile'
 import {
-  BarChart3, Building2, Code2, History, LifeBuoy, MapPinned, Plug, Target, ClipboardList, FileSignature, FileText, ListChecks, Lock, PieChart, Sparkles, UserCog, UserPlus, Users, Wallet, Repeat,
+  BarChart3, Building2, LayoutGrid, Code2, History, LifeBuoy, MapPinned, Plug, Target, ClipboardList, FileSignature, FileText, ListChecks, Lock, PieChart, Sparkles, UserCog, UserPlus, Users, Wallet, Repeat,
 } from 'lucide-react'
 import { useAuth, type Access } from '../auth/AuthProvider'
 import { PLAN_LABEL } from '../lib/format'
@@ -64,6 +64,7 @@ export function CompanyHub() {
         { to: '/empresa/contratos', label: 'Contratos', desc: 'Contratos dos clientes', icon: FileSignature, access: access('contracts') },
         { to: '/empresa/planos', label: 'Meu plano', desc: 'Sua assinatura do sistema e upgrade', icon: Sparkles, access: 'ok' },
         { to: '/metas', label: 'Metas e comissões', desc: 'Metas do mês da empresa e de cada pessoa, com comissão', icon: Target, access: perm('goals') === 'none' ? 'none' : perm('goals') },
+        { to: '/empresa/paginas', label: 'Páginas e ramos', desc: 'Escolha as páginas que a empresa usa e some outros ramos', icon: LayoutGrid, access: admin ? 'edit' : 'none' },
         { to: '/empresa/equipe', label: 'Equipe', desc: 'Pessoas, técnicos, setores e equipes', icon: UserCog, access: admin ? (isFree ? 'locked' : 'edit') : 'none' },
         { to: '/empresa/planos-clientes', label: 'Planos para clientes', desc: 'Planos que você vende, com mensalidade automática', icon: Repeat, access: access('contracts') },
         { to: '/empresa/recebimentos', label: 'Recebimentos', desc: 'Cobranças e formas de receber: Pix, Mercado Pago, InfinitePay, Asaas', icon: Wallet, access: access('finance') },

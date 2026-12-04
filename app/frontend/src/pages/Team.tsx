@@ -57,7 +57,7 @@ export default function Team() {
 
 // ------------------------------------------------------------------ Pessoas
 function People({ teams, sectors }: { teams: TeamOption[]; sectors: SectorOption[] }) {
-  const { current, session } = useAuth()
+  const { access, current, session } = useAuth()
   const [members, setMembers] = useState<Member[] | null>(null)
   const [inviting, setInviting] = useState<null | 'tech' | 'user'>(null)
   const [editing, setEditing] = useState<Member | null>(null)
@@ -102,7 +102,7 @@ function People({ teams, sectors }: { teams: TeamOption[]; sectors: SectorOption
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Button variant="secondary" onClick={() => setInviting('user')}><UserPlus size={16} /> Usuário</Button>
-          <Button onClick={() => setInviting('tech')}><HardHat size={16} /> Novo técnico</Button>
+          {access('orders') !== 'none' && <Button onClick={() => setInviting('tech')}><HardHat size={16} /> Novo técnico</Button>}
         </div>
       </div>
       {notice && <div className="mb-3"><Alert kind="info">{notice}</Alert></div>}

@@ -81,6 +81,7 @@ export default function Layout() {
       { to: '/metas', label: 'Metas e comissões', show: perm('goals') !== 'none' },
       { to: '/empresa/planos', label: 'Meu plano', show: true },
       { to: '/empresa/integracoes', label: 'Integrações', show: admin },
+      { to: '/empresa/paginas', label: 'Páginas e ramos', show: admin },
     ],
   }
   const MAIN = segment.retail ? ['/', '/vendas', '/estoque', '/clientes', '/atendimento'] : ['/', '/clientes', '/agenda', '/tecnico', '/atendimento']

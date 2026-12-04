@@ -41,6 +41,7 @@ import Purchases from './pages/Purchases'
 import Audit from './pages/Audit'
 import Help from './pages/Help'
 import Chat from './pages/Chat'
+import CompanyPages from './pages/CompanyPages'
 import { SupportContactCard } from './components/SupportContact'
 import { MfaChallenge, useNeedsMfa } from './components/TwoFactor'
 
@@ -131,6 +132,7 @@ export function mount() {
             <Route path="empresa/equipe" element={<RequireRole roles={['owner', 'admin']}><RequirePaid title="Equipe e permissões"><Team /></RequirePaid></RequireRole>} />
             <Route path="empresa/integracoes" element={<RequireRole roles={['owner', 'admin']}><Integrations /></RequireRole>} />
             <Route path="empresa/api" element={<RequireRole roles={['owner', 'admin']}><ApiAccess /></RequireRole>} />
+            <Route path="empresa/paginas" element={<RequireRole roles={['owner', 'admin']}><CompanyPages /></RequireRole>} />
             <Route path="empresa/tipos" element={<RequirePerm perm="order_types" min="edit"><OrderTypes /></RequirePerm>} />
             <Route path="empresa/recebimentos" element={<RequireModule module="finance"><Receivables /></RequireModule>} />
             <Route path="vendas" element={<RequireModule module="sales"><Pos /></RequireModule>} />

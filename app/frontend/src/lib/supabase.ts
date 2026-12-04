@@ -33,6 +33,10 @@ export interface Tenant {
   protected: boolean
   segment: string
   logo?: string | null
+  extra_segments?: string[]
+  module_overrides?: Record<string, boolean>
+  /** Páginas escolhidas pela empresa (somam ou tiram páginas do padrão do ramo). */
+  page_settings?: Record<string, boolean>
 }
 
 export type Module = 'clients' | 'quotes' | 'orders' | 'contracts' | 'agenda' | 'finance' | 'stock' | 'sales' | 'chat'

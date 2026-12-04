@@ -45,6 +45,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       { id: 'p-goals', group: 'Telas', label: 'Metas e comissões', to: '/metas', icon: Target, show: perm('goals') !== 'none' },
       { id: 'p-company', group: 'Empresa', label: 'Dados da empresa', to: '/empresa/dados', icon: Building2, words: 'cnpj logo', show: perm('company') !== 'none' },
       { id: 'p-team', group: 'Empresa', label: 'Equipe e permissões', to: '/empresa/equipe', icon: UserCog, words: 'usuarios setores tecnicos senha', show: admin },
+      { id: 'p-pages', group: 'Empresa', label: 'Páginas e ramos', to: '/empresa/paginas', icon: Building2, words: 'modulos ramo atividade os loja', show: admin },
       { id: 'p-integ', group: 'Empresa', label: 'Integrações (WhatsApp, nota fiscal)', to: '/empresa/integracoes', icon: Plug, show: admin },
       { id: 'p-plans', group: 'Empresa', label: 'Meu plano e assinatura', to: '/empresa/planos', icon: Sparkles, words: 'assinatura pagamento upgrade', show: true },
       { id: 'p-profile', group: 'Conta', label: 'Meu perfil, foto e tema', to: '/perfil', icon: User, words: 'senha escuro claro foto', show: true },

@@ -170,15 +170,17 @@ export function DashboardAnalytics({ tenantId, show, onShow, can }: { tenantId: 
       )}
 
       {/* calor + funil */}
-      <div className="grid gap-4 lg:grid-cols-5">
-        <Panel title="Quando sua empresa mais se movimenta" icon={Flame} className="lg:col-span-3" testid="chart-heat"
+      <div className={`grid gap-4 ${can('orders') || can('quotes') ? 'lg:grid-cols-5' : ''}`}>
+        <Panel title="Quando sua empresa mais se movimenta" icon={Flame} className={can('orders') || can('quotes') ? 'lg:col-span-3' : ''} testid="chart-heat"
           action={peak && peak.n > 0 ? <span className="text-xs text-slate-500">pico: {DOWL[peak.w]} às {peak.h}h</span> : undefined}>
           {heatTotal === 0 ? <p className="py-8 text-center text-sm text-slate-500">Ainda sem movimento nos últimos 90 dias.</p> : <Heatmap cells={a.heat} />}
-          <p className="text-[11px] text-slate-400">Ordens criadas, vendas e mensagens recebidas nos últimos 90 dias.</p>
+          <p className="text-[11px] text-slate-400">{can('orders') ? 'Ordens criadas, vendas e mensagens recebidas' : 'Vendas e mensagens recebidas'} nos últimos 90 dias.</p>
         </Panel>
-        <Panel title="Funil do orçamento ao recebimento" icon={PieChart} className="lg:col-span-2" testid="chart-funnel">
-          {funnel.every((f) => f.value === 0) ? <p className="py-8 text-center text-sm text-slate-500">Sem orçamentos ou ordens no período.</p> : <Funnel stages={funnel} />}
-        </Panel>
+        {(can('orders') || can('quotes')) && (
+          <Panel title={can('orders') ? 'Funil do orçamento ao recebimento' : 'Orçamentos aprovados'} icon={PieChart} className="lg:col-span-2" testid="chart-funnel">
+            {funnel.every((f) => f.value === 0) ? <p className="py-8 text-center text-sm text-slate-500">Sem orçamentos{can('orders') ? ' ou ordens' : ''} no período.</p> : <Funnel stages={can('orders') ? funnel : funnel.slice(0, 2)} />}
+          </Panel>
+        )}
       </div>
 
       {/* ordens, formas de pagamento, a receber */}

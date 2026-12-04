@@ -1,7 +1,7 @@
 import { applyTheme, storedTheme } from '../lib/theme'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { composeSegment, type Segment } from '../lib/segments'
+import { composeSegment, segmentModules, type Segment } from '../lib/segments'
 import { supabase, type ItemKey, type Level, type Membership, type Module, type PermKey, type Profile, type Role } from '../lib/supabase'
 
 const TENANT_KEY = 'gestao.tenant'
@@ -60,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle(),
       supabase
         .from('memberships')
-        .select('role, permissions, is_technician, tenant:tenants(id,name,plan,status,trial_ends_at,plan_paid_until,protected,segment,logo,extra_segments,module_overrides)')
+        .select('role, permissions, is_technician, tenant:tenants(id,name,plan,status,trial_ends_at,plan_paid_until,protected,segment,logo,extra_segments,module_overrides,page_settings)')
         .eq('user_id', s.user.id)
         .order('created_at'),
     ])
@@ -114,12 +114,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isFree = !!current && current.tenant.plan === 'gratis' && !isPlatformAdmin
   const blocked = !!current && ['suspended', 'cancelled'].includes(current.tenant.status) && !isPlatformAdmin
 
+  const segment = useMemo(() => composeSegment(current?.tenant.segment, current?.tenant.extra_segments), [current])
+
   const access = (module: Module): Access => {
     if (!current) return 'none'
     if (blocked) return 'locked'
     // liberação ou bloqueio feito pelo admin da plataforma para esta empresa vale mais que o plano
     const override = (current.tenant as { module_overrides?: Record<string, boolean> }).module_overrides?.[module]
     if (override === false && !isPlatformAdmin) return 'locked'
+    // página que o ramo não usa (ex.: OS numa loja de roupas) some, a não ser que a empresa ou o admin tenha ligado
+    const chosen = current.tenant.page_settings?.[module]
+    if (override !== true && !(chosen ?? segmentModules(segment).includes(module))) return 'none'
     if (isFree && !FREE_MODULES.includes(module) && override !== true) return 'locked'
     if (isPlatformAdmin || current.role === 'owner' || current.role === 'admin') return 'edit'
     return effective?.[module] ?? current.permissions?.[module] ?? (module === 'finance' ? 'none' : 'edit')
@@ -143,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     perm,
     isFree,
     hasPaidPlan: !isFree && !blocked,
-    segment: composeSegment(current?.tenant.segment, (current?.tenant as { extra_segments?: string[] } | undefined)?.extra_segments),
+    segment,
     selectTenant: (id) => {
       store.set(TENANT_KEY, id)
       setTenantId(id)
