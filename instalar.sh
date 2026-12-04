@@ -99,28 +99,37 @@ if [[ -d /etc/nginx ]]; then
   if [[ -n "$EXIST" ]]; then erro "O domínio $DOMAIN já aparece em outra configuração do nginx: $EXIST"; erro "Remova ou renomeie antes, para não conflitar."; exit 1; fi
 fi
 
-# 3) porta livre para o backend
-PORT=""
-if [[ -f "/etc/systemd/system/$SERVICE.service" ]]; then
-  PORT="$(grep -oP -- '--port \K[0-9]+' "/etc/systemd/system/$SERVICE.service" || true)"
-fi
-port_used() { ss -ltnH 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
-# porta citada por outro sistema (serviço parado, docker-compose, configs) também conta como ocupada
-port_reserved() {
-  grep -RIlsE "(^|[^0-9])$1([^0-9]|$)" /etc/systemd/system /etc/nginx /etc/apache2 /etc/caddy /etc/docker 2>/dev/null \
-    | grep -v "$SERVICE\|/$SITE_ID\.conf" | head -1 | grep -q . && return 0
-  command -v docker >/dev/null 2>&1 && docker ps -a --format '{{.Ports}}' 2>/dev/null | grep -qE "[:>]$1(->|/)" && return 0
-  return 1
+# 3) porta do backend: 7575 (definida por você); pode trocar com PORT=xxxx sudo -E bash instalar.sh
+PORT="${PORT:-7575}"
+port_used() {
+  if command -v ss >/dev/null 2>&1; then ss -ltnH 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; return; fi
+  # sem o ss: lê direto do kernel (portas em escuta = estado 0A)
+  local hex f files=(); hex="$(printf '%04X' "$1")"
+  for f in /proc/net/tcp /proc/net/tcp6; do [[ -r "$f" ]] && files+=("$f"); done
+  [[ ${#files[@]} -gt 0 ]] || return 1
+  awk -v h=":$hex" '$4 == "0A" && substr($2, length($2)-4) == h {f=1} END {exit !f}' "${files[@]}"
 }
-if [[ -z "$PORT" ]]; then
-  for p in $(seq 8010 8099); do port_used "$p" || port_reserved "$p" || { PORT="$p"; break; }; done
+port_owner() { ss -ltnpH "sport = :$1" 2>/dev/null | grep -oP 'users:\(\("\K[^"]+' | sort -u | tr '\n' ' ' || true; }
+if port_used "$PORT"; then
+  OWNER="$(port_owner "$PORT")"
+  # se já é o próprio Zeferius Hub (reinstalação/atualização), tudo bem
+  if ! systemctl is-active --quiet "$SERVICE" 2>/dev/null || ! grep -q -- "--port $PORT" "/etc/systemd/system/$SERVICE.service" 2>/dev/null; then
+    erro "A porta $PORT já está em uso por: ${OWNER:-outro programa}. Para não derrubar esse sistema, nada foi alterado."
+    erro "Libere a porta ou escolha outra:  PORT=7576 sudo -E bash instalar.sh"
+    exit 1
+  fi
 fi
-[[ -n "$PORT" ]] || { erro "Não achei porta livre entre 8010 e 8099."; exit 1; }
+if grep -RIlsE "(127\.0\.0\.1|localhost|0\.0\.0\.0)?:$PORT([^0-9]|$)" /etc/nginx /etc/apache2 /etc/caddy 2>/dev/null | grep -v "/$SITE_ID\.conf" | head -1 | grep -q .; then
+  aviso "A porta $PORT aparece na configuração de outro site do servidor web. Confira se não é de outro sistema antes de continuar."
+  [[ "$MODE" == "verificar" ]] || confirmar "Continuar mesmo assim com a porta $PORT?" || exit 1
+fi
 ok "Porta do backend: 127.0.0.1:$PORT"
 
 # 4) o que já está rodando aqui (para não atrapalhar)
 LISTEN80="$(ss -ltnpH 'sport = :80' 2>/dev/null | grep -oP 'users:\(\("\K[^"]+' | sort -u | tr '\n' ' ' || true)"
 LISTEN443="$(ss -ltnpH 'sport = :443' 2>/dev/null | grep -oP 'users:\(\("\K[^"]+' | sort -u | tr '\n' ' ' || true)"
+[[ -z "$LISTEN80" ]] && port_used 80 && LISTEN80="em uso"
+[[ -z "$LISTEN443" ]] && port_used 443 && LISTEN443="em uso"
 ok "Porta 80: ${LISTEN80:-livre} · porta 443: ${LISTEN443:-livre}"
 OTHER_PROXY=""
 for prog in caddy traefik docker-proxy lighttpd haproxy node python3 java; do

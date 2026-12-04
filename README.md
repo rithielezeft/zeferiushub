@@ -41,7 +41,7 @@ O instalador foi feito para não derrubar o que já roda no aparelho:
 - **Antes de mexer**, confere se a configuração atual do nginx/Apache está saudável. Se já houver erro, para sem alterar nada.
 - **Só arquivos próprios**: `websites/zeferiushub/`, o serviço `zeferiushub-api` e um único arquivo de site (`zeferiushub.conf`). Nenhuma outra configuração é editada.
 - **Testa antes de recarregar** o servidor web (recarga suave, sem queda). Se o teste falhar, remove o arquivo novo.
-- **Porta própria**: procura a partir da 8010 uma porta que nenhum outro sistema usa (inclusive serviços parados e containers Docker), ouvindo só em `127.0.0.1`.
+- **Porta do backend: 7575**, ouvindo só em `127.0.0.1`. Se ela já estiver em uso por outro programa, o instalador para sem alterar nada (para trocar: `PORT=7576 sudo -E bash instalar.sh`).
 - **Portas 80/443 de outro sistema** (Caddy, Traefik, Docker…): não mexe nelas; gera a regra pronta para você adicionar.
 - **Recursos limitados**: o backend tem teto de 300 MB de memória e 60% de CPU, com prioridade menor, para não apertar o outro sistema.
 - **HTTPS só para `hub.zeferius.com.br`**: os certificados dos outros domínios não são tocados.
