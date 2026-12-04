@@ -93,10 +93,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   // permissões efetivas (pessoa ou setor), calculadas pelo banco — a mesma regra do RLS
+  // e reconsulta a cada 30 s e quando a aba volta ao foco: mudanças do dono valem sem precisar sair e entrar
   useEffect(() => {
     setEffective(null)
     if (!current || current.role === 'owner' || current.role === 'admin') return
-    supabase.rpc('my_permissions', { p_tenant: current.tenant.id }).then(({ data }) => setEffective((data as Record<PermKey, Level>) ?? {}))
+    let last = ''
+    const fetchPerms = () => supabase.rpc('my_permissions', { p_tenant: current.tenant.id }).then(({ data }) => {
+      const next = JSON.stringify(data ?? {})
+      if (next !== last) { last = next; setEffective((data as Record<PermKey, Level>) ?? {}) }
+    })
+    fetchPerms()
+    const id = window.setInterval(fetchPerms, 30_000)
+    const onFocus = () => { if (document.visibilityState === 'visible') fetchPerms() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => { window.clearInterval(id); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus) }
   }, [current])
 
   const isPlatformAdmin = !!profile?.is_platform_admin

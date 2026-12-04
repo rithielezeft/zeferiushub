@@ -30,6 +30,15 @@ export default function Team() {
   const { current } = useAuth()
   const [tab, setTab] = useState<Tab>('pessoas')
   const { teams, sectors, reload } = useTeams()
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  useEffect(() => {
+    if (!current) return
+    supabase.from('memberships').select('sector_id').eq('tenant_id', current.tenant.id).then(({ data }) => {
+      const c: Record<string, number> = {}
+      ;((data ?? []) as { sector_id: string | null }[]).forEach((m) => { if (m.sector_id) c[m.sector_id] = (c[m.sector_id] ?? 0) + 1 })
+      setCounts(c)
+    })
+  }, [current, tab, sectors])
 
   return (
     <>
@@ -40,7 +49,7 @@ export default function Team() {
         ))}
       </div>
       {tab === 'pessoas' && <People teams={teams} sectors={sectors} />}
-      {tab === 'setores' && <Sectors sectors={sectors} onChange={reload} />}
+      {tab === 'setores' && <Sectors sectors={sectors} onChange={reload} counts={counts} />}
       {tab === 'equipes' && <Teams teams={teams} sectors={sectors} onChange={reload} />}
     </>
   )
@@ -364,7 +373,7 @@ function NewPassword({ tenantId, member }: { tenantId: string; member: Member })
 }
 
 // ------------------------------------------------------------------ Setores e equipes
-function Sectors({ sectors, onChange }: { sectors: SectorOption[]; onChange: () => void }) {
+function Sectors({ sectors, onChange, counts = {} }: { sectors: SectorOption[]; onChange: () => void; counts?: Record<string, number> }) {
   const { current } = useAuth()
   const [editing, setEditing] = useState<SectorOption | null | 'new'>(null)
   const [name, setName] = useState('')
@@ -378,7 +387,7 @@ function Sectors({ sectors, onChange }: { sectors: SectorOption[]; onChange: () 
     setEditing(s)
     setName(s === 'new' ? '' : s.name)
     setColor(s === 'new' ? PALETTE[sectors.length % PALETTE.length] : s.color)
-    setRules(s !== 'new' && hasRules(s.permissions))
+    setRules(s === 'new' || hasRules(s.permissions))
     setPerms(fill(s === 'new' ? null : s.permissions))
     setError('')
   }
@@ -417,7 +426,8 @@ function Sectors({ sectors, onChange }: { sectors: SectorOption[]; onChange: () 
                 <span className="h-4 w-4 shrink-0 rounded-full" style={{ background: s.color }} />
                 <span className="flex-1">
                   <span className="block font-medium">{s.name}</span>
-                  <span className="block text-xs text-slate-500">{hasRules(s.permissions) ? 'Com permissões próprias' : 'Sem regras: cada pessoa usa as suas'}</span>
+                  <span className={`block text-xs ${hasRules(s.permissions) ? 'text-emerald-700' : 'text-amber-700'}`}>{hasRules(s.permissions) ? 'Com permissões próprias (vale para todos do setor)' : 'Sem regras: não limita nada — cada pessoa usa as próprias permissões'}</span>
+                  <span className="block text-xs text-slate-400">{(counts[s.id] ?? 0)} pessoa(s) neste setor</span>
                 </span>
                 <Pencil size={14} className="text-slate-400" />
               </button>
@@ -436,7 +446,9 @@ function Sectors({ sectors, onChange }: { sectors: SectorOption[]; onChange: () 
                 <input type="checkbox" checked={rules} onChange={(e) => setRules(e.target.checked)} className="mt-0.5 h-5 w-5" />
                 <span><b>Definir permissões para o setor</b><span className="block text-xs text-slate-500">Todos os usuários deste setor passam a seguir estas regras (páginas, itens e configurações). Donos e administradores sempre têm acesso total.</span></span>
               </label>
-              {rules && <div className="mt-4"><PermissionGrid value={perms} onChange={setPerms} /></div>}
+              {rules ? <div className="mt-4"><PermissionGrid value={perms} onChange={setPerms} /></div> : (
+                <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Desmarcado, o setor não esconde nada: quem estiver nele usa as permissões individuais (por padrão, acesso a tudo menos Financeiro e valores).</p>
+              )}
             </div>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
               {editing !== 'new' ? <Button variant="ghost" onClick={remove} className="text-red-600"><Trash2 size={16} /> Excluir</Button> : <span />}
