@@ -9,6 +9,7 @@ import { QUOTE_STATUS, brl, fmtTime, localDate } from '../lib/format'
 import { Alert, Badge, Card, Spinner } from '../components/ui'
 import { DashboardAnalytics } from '../components/DashboardAnalytics'
 import { Avatar } from '../components/UserBits'
+import { QuickActions } from '../components/QuickActions'
 
 interface Summary {
   quotes_pending: number
@@ -83,16 +84,24 @@ export default function Dashboard() {
         <div className="relative flex flex-wrap items-center gap-4">
           <Avatar src={profile?.avatar_url} name={profile?.full_name || profile?.email} size={56} className="ring-2 ring-white/30" />
           <div className="min-w-0 flex-1">
-            <p className="text-xs uppercase tracking-[0.2em]" style={{ color: 'rgb(255 255 255 / 0.6)' }}>{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</p>
-            <h1 className="truncate text-2xl font-bold sm:text-3xl" style={{ color: '#fff' }}>{greet}{firstName ? `, ${firstName}` : ''}</h1>
+            <p className="text-[11px] uppercase tracking-[0.12em] sm:text-xs sm:tracking-[0.2em]" style={{ color: 'rgb(255 255 255 / 0.6)' }}>{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</p>
+            <h1 className="text-2xl font-bold sm:truncate sm:text-3xl" style={{ color: '#fff' }}>{greet}{firstName ? `, ${firstName}` : ''}</h1>
             <p className="text-sm" style={{ color: 'rgb(255 255 255 / 0.7)' }}>{current?.tenant.name} · veja o que precisa da sua atenção hoje</p>
           </div>
           {data?.kpis_allowed && (
-            <button type="button" onClick={toggleShow} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm backdrop-blur" style={{ background: 'rgb(255 255 255 / 0.12)', color: '#fff' }} data-testid="hero-eye">
+            <button type="button" onClick={toggleShow} className="inline-flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-sm backdrop-blur sm:w-auto" style={{ background: 'rgb(255 255 255 / 0.12)', color: '#fff' }} data-testid="hero-eye">
               {show ? <EyeOff size={15} /> : <Eye size={15} />} {show ? 'Ocultar valores' : 'Mostrar valores'}
             </button>
           )}
         </div>
+      </div>
+
+      <div className="mb-5">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-sm font-semibold text-slate-600">Acesso rápido</p>
+          <p className="hidden text-xs text-slate-400 lg:block">Use as teclas F2 a F10 ou <b>Ctrl+K</b> para buscar qualquer coisa</p>
+        </div>
+        <QuickActions />
       </div>
       <OnboardingChecklist />
       {error && <Alert>{error}</Alert>}
@@ -204,22 +213,6 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <Card className="p-4">
-            <p className="mb-3 text-sm font-medium">Ações rápidas</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {[
-                { to: '/clientes/novo', label: 'Novo cliente', m: 'clients' as const },
-                { to: '/clientes/orcamentos?novo=1', label: 'Novo orçamento', m: 'quotes' as const },
-                { to: '/clientes/ordens?novo=1', label: 'Nova OS', m: 'orders' as const },
-                { to: '/empresa/contratos?novo=1', label: 'Novo contrato', m: 'contracts' as const },
-                { to: '/agenda', label: 'Agendar', m: 'agenda' as const },
-              ].filter((a) => access(a.m) === 'edit').slice(0, 4).map((a) => (
-                <Link key={a.label} to={a.to} className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 px-3 py-3 text-sm font-medium hover:bg-slate-50">
-                  <Plus size={16} /> {a.label}
-                </Link>
-              ))}
-            </div>
-          </Card>
         </div>
       )}
     </>

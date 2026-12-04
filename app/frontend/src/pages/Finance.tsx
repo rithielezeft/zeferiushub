@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ArrowDownCircle, ArrowUpCircle, Check, ChevronLeft, ChevronRight, Plus, QrCode, Trash2, Undo2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
@@ -36,7 +37,9 @@ export default function Finance() {
   const { current, access } = useAuth()
   const { clients } = useClientOptions()
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients])
-  const [kind, setKind] = useState<Kind>('receivable')
+  const [params] = useSearchParams()
+  const [kind, setKind] = useState<Kind>(params.get('tipo') === 'pagar' ? 'payable' : 'receivable')
+  useEffect(() => { const t = params.get('tipo'); if (t) setKind(t === 'pagar' ? 'payable' : 'receivable') }, [params])
   const [ym, setYm] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
   const [filter, setFilter] = useState<'all' | 'open' | 'overdue' | 'paid'>('all')
   const [month, setMonth] = useState<Entry[] | null>(null)

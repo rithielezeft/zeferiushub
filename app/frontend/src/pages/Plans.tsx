@@ -1,4 +1,5 @@
 import { SupportContactCard } from '../components/SupportContact'
+import { PlanUsage } from '../components/PlanUsage'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Clock, Copy, ExternalLink, Lock, RefreshCw } from 'lucide-react'
@@ -103,6 +104,7 @@ export default function Plans({ blocked = false }: { blocked?: boolean }) {
         <PageHeader title="Planos" subtitle={isFreePlan ? 'Você está no plano grátis, com acesso limitado' : `Seu plano atual: ${current ? PLAN_LABEL[current.tenant.plan] : ''}${paidUntil ? ` · pago até ${fmtDate(paidUntil)}` : ''}`} />
       )}
 
+      {!blocked && <PlanUsage />}
       {!blocked && isFreePlan && (
         <div className="mb-5"><Alert kind="info">O acesso será bloqueado em {fmtDate(d.block)} e a conta excluída em {fmtDate(d.del)} se nenhum plano for contratado.</Alert></div>
       )}

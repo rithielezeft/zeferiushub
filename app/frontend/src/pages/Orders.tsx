@@ -62,6 +62,7 @@ export default function Orders() {
   const [chargingOrder, setChargingOrder] = useState<Order | null>(null)
   const [receiptEdit, setReceiptEdit] = useState<Order | null>(null)
   const [viewing, setViewing] = useState<string | null>(params.get('os'))
+  useEffect(() => { const os = params.get('os'); if (os) setViewing(os) }, [params])
   const [backToView, setBackToView] = useState<string | null>(null)
   const [noteCount, setNoteCount] = useState<Map<string, number>>(new Map())
   const canChargeOrders = useCanCharge(true)

@@ -31,8 +31,20 @@ export function Upsell({ title, text }: { title: string; text?: string }) {
 
 /** Faixa no topo para contas no plano grátis. */
 export function FreeBanner() {
-  const { isFree, current } = useAuth()
-  if (!isFree || !current) return null
+  const { isFree, current, can } = useAuth()
+  if (!current) return null
+  if (!isFree) {
+    // plano pago perto de vencer: faixa discreta para renovar
+    const until = (current.tenant as { plan_paid_until?: string | null }).plan_paid_until
+    const left = until ? Math.ceil((new Date(until).getTime() - Date.now()) / 86_400_000) : null
+    if (left == null || left > 7 || !can('owner', 'admin')) return null
+    return (
+      <div className="flex items-center justify-center gap-3 bg-slate-900 px-4 py-2 text-xs text-white sm:text-sm" data-testid="renew-banner" style={{ background: '#0f172a', color: '#fff' }}>
+        <span>{left <= 0 ? 'Seu plano vence hoje' : `Seu plano vence em ${left} dia${left > 1 ? 's' : ''}`}</span>
+        <Link to="/empresa/planos" className="font-semibold underline underline-offset-2" style={{ color: '#fbbf24' }}>Renovar agora</Link>
+      </div>
+    )
+  }
   const d = freeDeadlines(current.tenant.trial_ends_at)
   const urgent = d.daysToBlock <= 1
   return (

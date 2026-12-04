@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Building2, Calendar, CircleHelp, LayoutDashboard, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, ShieldCheck, ShoppingCart, Users, Wallet, X,
+  Building2, Calendar, ChevronDown, CircleHelp, LayoutDashboard, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import type { Module } from '../lib/supabase'
@@ -12,8 +12,11 @@ import { BrandLogo, BrandMark } from '../lib/brand'
 import { appName } from '../lib/env'
 import { Avatar, ThemeSwitch } from './UserBits'
 import { useChatCounts } from '../lib/notify'
+import { CommandPalette } from './CommandPalette'
+import { allowed, Kbd, quickActions } from '../lib/shortcuts'
 
 type Item = { to: string; label: string; icon: typeof LayoutDashboard; module?: Module; anyOf?: Module[]; techOnly?: boolean }
+type Sub = { to: string; label: string; show: boolean }
 
 // Menu enxuto: cada módulo abre uma página de atalhos com as subpáginas.
 const NAV: Item[] = [
@@ -29,7 +32,10 @@ const NAV: Item[] = [
 ]
 
 export default function Layout() {
-  const { profile, current, memberships, selectTenant, access, isFree, isPlatformAdmin, signOut, segment } = useAuth()
+  const { profile, current, memberships, selectTenant, access, isFree, isPlatformAdmin, signOut, segment, perm, can } = useAuth()
+  const navigate = useNavigate()
+  const [palette, setPalette] = useState(false)
+  const [openSub, setOpenSub] = useState<Record<string, boolean>>({})
   // comércio: Estoque vem logo depois da Central e entra na barra do celular no lugar da Agenda
   const MOBILE_TABS = segment.retail ? ['/', '/vendas', '/estoque', '/clientes'] : ['/', '/clientes', '/tecnico', '/agenda']
   const [drawer, setDrawer] = useState(false)
@@ -46,22 +52,77 @@ export default function Layout() {
   const mobileTabs = [...items.filter((i) => MOBILE_TABS.includes(i.to)), ...items.filter((i) => !MOBILE_TABS.includes(i.to) && i.to !== '/empresa')].slice(0, 4)
   const isLocked = (i: Item) => (i.module ? access(i.module) === 'locked' : false)
 
+  // atalhos de teclado: Ctrl/⌘+K abre a busca; F2…F10 abrem as ações rápidas
+  useEffect(() => {
+    const actions = quickActions(!!segment.retail, segment.orderLabel).filter((a) => a.key && allowed(a, access))
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); return }
+      const a = actions.find((x) => x.key === e.key)
+      if (a && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('[role=dialog]')) { e.preventDefault(); navigate(a.to) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [segment, access, navigate])
+
+  const ok = (m: Module) => { const l = access(m); return l !== 'none' && l !== 'locked' }
+  const admin = can('owner', 'admin')
+  const SUBS: Record<string, Sub[]> = {
+    '/clientes': [
+      { to: '/clientes/lista', label: 'Lista de clientes', show: ok('clients') },
+      { to: '/clientes/ordens', label: segment.orderPlural, show: ok('orders') },
+      { to: '/clientes/orcamentos', label: 'Orçamentos', show: ok('quotes') },
+      { to: '/clientes/chamados', label: 'Chamados', show: ok('orders') },
+      { to: '/clientes/relatorios', label: 'Relatórios', show: perm('reports') !== 'none' },
+    ],
+    '/empresa': [
+      { to: '/empresa/dados', label: 'Dados da empresa', show: perm('company') !== 'none' },
+      { to: '/empresa/equipe', label: 'Equipe', show: admin },
+      { to: '/empresa/contratos', label: 'Contratos', show: ok('contracts') },
+      { to: '/metas', label: 'Metas e comissões', show: perm('goals') !== 'none' },
+      { to: '/empresa/planos', label: 'Meu plano', show: true },
+      { to: '/empresa/integracoes', label: 'Integrações', show: admin },
+    ],
+  }
+  const MAIN = segment.retail ? ['/', '/vendas', '/estoque', '/clientes', '/atendimento'] : ['/', '/clientes', '/agenda', '/tecnico', '/atendimento']
+  const groups = [
+    { title: 'Principal', list: items.filter((i) => MAIN.includes(i.to)) },
+    { title: 'Gestão', list: items.filter((i) => !MAIN.includes(i.to)) },
+  ].filter((g) => g.list.length)
+
   const linkCls = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
       isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100'
     }`
 
   const Sidebar = (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
+    <div className="flex h-full flex-col gap-3 overflow-y-auto p-4">
       <div className="px-1">
-        <BrandMark size={38} />
+        <BrandMark size={34} />
       </div>
-      {current?.tenant.logo && (
-        <div className="-mt-1 flex items-center gap-2 px-1">
-          <img src={current.tenant.logo} alt="" className="h-7 w-7 rounded-md object-contain" />
-          <span className="truncate text-sm font-medium text-slate-600">{current.tenant.name}</span>
-        </div>
-      )}
+      {/* cartão da pessoa e da empresa */}
+      <NavLink to="/perfil" onClick={() => setDrawer(false)} data-testid="profile-card" className="block rounded-2xl shadow-md transition hover:shadow-lg">
+        <span className="relative block overflow-hidden rounded-2xl p-3.5 text-white" style={{ background: 'linear-gradient(135deg, #1d4ed8 0%, #2f6fed 45%, #6a4ce2 100%)' }}>
+        <span aria-hidden className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full" style={{ background: 'rgb(255 255 255 / 0.12)' }} />
+        <span aria-hidden className="pointer-events-none absolute -bottom-10 right-8 h-20 w-20 rounded-full" style={{ background: 'rgb(255 255 255 / 0.08)' }} />
+        <span className="relative flex items-center gap-3">
+          <Avatar src={profile?.avatar_url} name={profile?.full_name || profile?.email} size={42} className="ring-2 ring-white/30" />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold" style={{ color: '#fff' }}>{profile?.full_name || profile?.email}</span>
+            <span className="mt-0.5 inline-block rounded-full px-2 py-px text-[10px] font-semibold" style={{ background: 'rgb(255 255 255 / 0.2)', color: '#fff' }}>{current ? ROLE_LABEL[current.role] : ''}</span>
+          </span>
+        </span>
+        <span className="relative mt-2.5 flex items-center gap-1.5 text-[11px]" style={{ color: 'rgb(255 255 255 / 0.85)' }}>
+          {current?.tenant.logo ? <img src={current.tenant.logo} alt="" className="h-4 w-4 rounded object-contain" style={{ background: '#fff' }} /> : <Building2 size={12} />}
+          <span className="truncate">{current?.tenant.name}</span>
+          {current && <span className="ml-auto shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold" style={{ background: isFree ? '#fbbf24' : 'rgb(255 255 255 / 0.2)', color: isFree ? '#78350f' : '#fff' }}>{PLAN_LABEL[current.tenant.plan]}</span>}
+        </span>
+        </span>
+      </NavLink>
+
+      <button type="button" onClick={() => { setDrawer(false); setPalette(true) }} data-testid="search-open"
+        className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500 transition hover:border-brand-500 hover:bg-white">
+        <Search size={16} /> <span className="flex-1 text-left">Buscar…</span> <span className="hidden gap-0.5 lg:flex"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span>
+      </button>
 
       {memberships.length > 1 ? (
         <select
@@ -74,23 +135,52 @@ export default function Layout() {
             <option key={m.tenant.id} value={m.tenant.id}>{m.tenant.name}</option>
           ))}
         </select>
-      ) : (
-        <div className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium">{current?.tenant.name}</div>
-      )}
+      ) : null}
 
       <nav className="flex flex-1 flex-col gap-1">
-        {items.map((i) => (
-          <NavLink key={i.to} to={i.to} end={i.to === '/'} className={linkCls} onClick={() => setDrawer(false)}>
-            <i.icon size={18} /> <span className="flex-1">{i.label}</span>
-            {isLocked(i) && <Lock size={14} className="text-slate-400" aria-label="Requer plano" />}
-            {i.to === '/atendimento' && counts && (counts.waiting + counts.unread > 0) && (
-              <span className="flex items-center gap-1" data-testid="chat-badge">
-                {counts.waiting > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800" title="Na espera">{counts.waiting}</span>}
-                {counts.unread > 0 && <span className="relative rounded-full bg-emerald-600 px-1.5 text-[11px] font-semibold text-white" title="Não lidas"><span className="absolute inset-0 animate-ping rounded-full bg-emerald-500 opacity-40" />{counts.unread}</span>}
-              </span>
-            )}
-            {i.to === '/empresa' && current && <span className={`rounded-full px-2 py-0.5 text-[11px] ${isFree ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{PLAN_LABEL[current.tenant.plan]}</span>}
-          </NavLink>
+        {groups.map((g) => (
+          <div key={g.title} className="flex flex-col gap-0.5">
+            <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{g.title}</p>
+            {g.list.map((i) => {
+              const subs = (SUBS[i.to] ?? []).filter((x) => x.show)
+              const inside = i.to !== '/' && location.pathname.startsWith(i.to)
+              const expanded = subs.length > 0 && (openSub[i.to] ?? inside)
+              return (
+                <div key={i.to}>
+                  <div className="relative">
+                    <NavLink to={i.to} end={i.to === '/'} className={linkCls} onClick={() => setDrawer(false)}>
+                      <i.icon size={18} /> <span className="flex-1">{i.label}</span>
+                      {isLocked(i) && <Lock size={14} className="text-slate-400" aria-label="Requer plano" />}
+                      {i.to === '/atendimento' && counts && (counts.waiting + counts.unread > 0) && (
+                        <span className="flex items-center gap-1" data-testid="chat-badge">
+                          {counts.waiting > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800" title="Na espera">{counts.waiting}</span>}
+                          {counts.unread > 0 && <span className="relative rounded-full bg-emerald-600 px-1.5 text-[11px] font-semibold text-white" title="Não lidas"><span className="absolute inset-0 animate-ping rounded-full bg-emerald-500 opacity-40" />{counts.unread}</span>}
+                        </span>
+                      )}
+                      {subs.length > 0 && <span className="w-5" />}
+                    </NavLink>
+                    {subs.length > 0 && (
+                      <button type="button" aria-label={expanded ? `Recolher ${i.label}` : `Expandir ${i.label}`} aria-expanded={expanded} data-testid={`sub-toggle-${i.to.slice(1)}`}
+                        onClick={() => setOpenSub((o) => ({ ...o, [i.to]: !expanded }))}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700">
+                        <ChevronDown size={15} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
+                      </button>
+                    )}
+                  </div>
+                  {expanded && (
+                    <div className="mb-1 ml-5 mt-0.5 flex flex-col border-l border-slate-200 pl-2">
+                      {subs.map((x) => (
+                        <NavLink key={x.to} to={x.to} onClick={() => setDrawer(false)}
+                          className={({ isActive }) => `rounded-md px-2.5 py-1.5 text-[13px] transition ${isActive ? 'bg-brand-50 font-medium text-brand-700' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>
+                          {x.label}
+                        </NavLink>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
         ))}
         {isPlatformAdmin && (
           <NavLink to="/admin" className={linkCls} onClick={() => setDrawer(false)}>
@@ -100,14 +190,7 @@ export default function Layout() {
       </nav>
 
       <div className="border-t border-slate-200 pt-3">
-        <NavLink to="/perfil" onClick={() => setDrawer(false)} className="flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-slate-100">
-          <Avatar src={profile?.avatar_url} name={profile?.full_name || profile?.email} size={34} />
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-medium">{profile?.full_name || profile?.email}</span>
-            <span className="block text-xs text-slate-500">{current ? ROLE_LABEL[current.role] : ''} · Meu perfil</span>
-          </span>
-        </NavLink>
-        <div className="mt-2 px-1"><ThemeSwitch compact /></div>
+        <div className="px-1"><ThemeSwitch compact /></div>
         <NavLink to="/ajuda" onClick={() => setDrawer(false)} className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">
           <CircleHelp size={16} /> Ajuda e suporte
         </NavLink>
@@ -131,9 +214,12 @@ export default function Layout() {
           <BrandLogo size={30} />
           <span className="truncate font-semibold">{current?.tenant.name ?? appName()}</span>
         </span>
-        <button onClick={() => setDrawer(true)} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Abrir menu">
-          <Menu size={22} />
-        </button>
+        <span className="flex items-center gap-1">
+          <button onClick={() => setPalette(true)} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Buscar"><Search size={20} /></button>
+          <button onClick={() => setDrawer(true)} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Abrir menu">
+            <Menu size={22} />
+          </button>
+        </span>
       </header>
 
       {/* Celular: menu lateral deslizante */}
@@ -159,6 +245,7 @@ export default function Layout() {
       </main>
 
       {!wide && <Assistant />}
+      <CommandPalette open={palette} onClose={() => setPalette(false)} />
 
       {/* Celular: barra inferior de navegação */}
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
