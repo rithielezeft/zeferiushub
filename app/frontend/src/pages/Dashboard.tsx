@@ -9,7 +9,6 @@ import { QUOTE_STATUS, brl, fmtTime, localDate } from '../lib/format'
 import { Alert, Badge, Card, Spinner } from '../components/ui'
 import { DashboardAnalytics } from '../components/DashboardAnalytics'
 import { Avatar } from '../components/UserBits'
-import { QuickActions } from '../components/QuickActions'
 
 interface Summary {
   quotes_pending: number
@@ -94,14 +93,6 @@ export default function Dashboard() {
             </button>
           )}
         </div>
-      </div>
-
-      <div className="mb-5">
-        <div className="mb-2 flex items-center justify-between">
-          <p className="text-sm font-semibold text-slate-600">Acesso rápido</p>
-          <p className="hidden text-xs text-slate-400 lg:block">Use as teclas F2 a F10 ou <b>Ctrl+K</b> para buscar qualquer coisa</p>
-        </div>
-        <QuickActions />
       </div>
       <OnboardingChecklist />
       {error && <Alert>{error}</Alert>}

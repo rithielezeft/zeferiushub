@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { IllustratedTile, TILE_COLORS } from '../components/IllustratedTile'
 import {
   BarChart3, Building2, Code2, History, LifeBuoy, MapPinned, Plug, Target, ClipboardList, FileSignature, FileText, ListChecks, Lock, PieChart, Sparkles, UserCog, UserPlus, Users, Wallet, Repeat,
 } from 'lucide-react'
@@ -12,30 +12,20 @@ export interface Tile {
   desc: string
   icon: typeof Users
   access?: Access | 'ok'
+  hotkey?: string
 }
 
-/** Página de atalhos de um módulo (como no HubSoft), com os itens que a pessoa pode usar. */
+/** Página de atalhos de um módulo, com cartões ilustrados dos itens que a pessoa pode usar. */
 export function ModuleHub({ title, subtitle, tiles }: { title: string; subtitle?: string; tiles: Tile[] }) {
   const visible = tiles.filter((t) => t.access !== 'none')
   return (
     <>
       <PageHeader title={title} subtitle={subtitle} />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {visible.map((t) => {
-          const locked = t.access === 'locked'
-          return (
-            <Link
-              key={t.to}
-              to={t.to}
-              className="group relative flex min-h-36 flex-col items-center justify-center gap-3 rounded-xl bg-brand-600 p-4 text-center text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-brand-700"
-            >
-              {locked && <Lock size={14} className="absolute right-3 top-3 text-white/80" aria-label="Requer plano" />}
-              <t.icon size={36} className="opacity-90" />
-              <span className="text-sm font-semibold">{t.label}</span>
-              <span className="hidden text-xs text-white/75 sm:block">{t.desc}</span>
-            </Link>
-          )
-        })}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" data-testid="module-hub">
+        {visible.map((t, i) => (
+          <IllustratedTile key={t.to} to={t.to} label={t.label} desc={t.desc} icon={t.icon} color={TILE_COLORS[i % TILE_COLORS.length]}
+            hotkey={t.hotkey} locked={t.access === 'locked'} testid="hub-tile" />
+        ))}
       </div>
     </>
   )
@@ -50,7 +40,7 @@ export function ClientsHub() {
       subtitle="Cadastro, atendimento e acompanhamento dos seus clientes"
       tiles={[
         { to: '/clientes/lista', label: 'Lista de clientes', desc: 'Buscar por nome, código, CPF/CNPJ ou telefone', icon: Users, access: c },
-        { to: '/clientes/novo', label: 'Cadastrar cliente', desc: 'Novo cliente com todos os dados', icon: UserPlus, access: c === 'edit' ? 'edit' : c === 'locked' ? 'locked' : 'none' },
+        { to: '/clientes/novo', label: 'Cadastrar cliente', desc: 'Novo cliente com todos os dados', icon: UserPlus, access: c === 'edit' ? 'edit' : c === 'locked' ? 'locked' : 'none', hotkey: 'F3' },
         { to: '/clientes/ordens', label: segment.orderPlural, desc: 'Abrir, acompanhar e fechar com custos', icon: ClipboardList, access: access('orders') },
         { to: '/clientes/orcamentos', label: 'Orçamentos', desc: 'Criar e enviar para aprovação', icon: FileText, access: access('quotes') },
         { to: '/clientes/dashboard', label: 'Dashboard', desc: `${segment.orderPlural} por tipo, técnico e período`, icon: PieChart, access: access('orders') },
