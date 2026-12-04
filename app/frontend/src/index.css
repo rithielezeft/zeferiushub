@@ -220,3 +220,29 @@ html.dark {
 .viz-rise { transform-box: fill-box; transform-origin: bottom; animation: viz-rise .7s cubic-bezier(.3,.7,.2,1) both; }
 .aurora-blob { animation: aurora 14s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .viz-draw, .viz-fade, .viz-grow, .viz-rise, .aurora-blob { animation: none !important; } }
+
+/* texto branco translúcido continua branco no escuro (ex.: descrição dos cartões azuis) */
+html.dark .text-white\/5, html.dark .hover\:text-white\/5:hover { color: rgb(255 255 255 / 0.05); }
+html.dark .text-white\/10, html.dark .hover\:text-white\/10:hover { color: rgb(255 255 255 / 0.1); }
+html.dark .text-white\/15, html.dark .hover\:text-white\/15:hover { color: rgb(255 255 255 / 0.15); }
+html.dark .text-white\/20, html.dark .hover\:text-white\/20:hover { color: rgb(255 255 255 / 0.2); }
+html.dark .text-white\/25, html.dark .hover\:text-white\/25:hover { color: rgb(255 255 255 / 0.25); }
+html.dark .text-white\/30, html.dark .hover\:text-white\/30:hover { color: rgb(255 255 255 / 0.3); }
+html.dark .text-white\/35, html.dark .hover\:text-white\/35:hover { color: rgb(255 255 255 / 0.35); }
+html.dark .text-white\/40, html.dark .hover\:text-white\/40:hover { color: rgb(255 255 255 / 0.4); }
+html.dark .text-white\/45, html.dark .hover\:text-white\/45:hover { color: rgb(255 255 255 / 0.45); }
+html.dark .text-white\/50, html.dark .hover\:text-white\/50:hover { color: rgb(255 255 255 / 0.5); }
+html.dark .text-white\/55, html.dark .hover\:text-white\/55:hover { color: rgb(255 255 255 / 0.55); }
+html.dark .text-white\/60, html.dark .hover\:text-white\/60:hover { color: rgb(255 255 255 / 0.6); }
+html.dark .text-white\/65, html.dark .hover\:text-white\/65:hover { color: rgb(255 255 255 / 0.65); }
+html.dark .text-white\/70, html.dark .hover\:text-white\/70:hover { color: rgb(255 255 255 / 0.7); }
+html.dark .text-white\/75, html.dark .hover\:text-white\/75:hover { color: rgb(255 255 255 / 0.75); }
+html.dark .text-white\/80, html.dark .hover\:text-white\/80:hover { color: rgb(255 255 255 / 0.8); }
+html.dark .text-white\/85, html.dark .hover\:text-white\/85:hover { color: rgb(255 255 255 / 0.85); }
+html.dark .text-white\/90, html.dark .hover\:text-white\/90:hover { color: rgb(255 255 255 / 0.9); }
+html.dark .text-white\/95, html.dark .hover\:text-white\/95:hover { color: rgb(255 255 255 / 0.95); }
+html.dark .ring-white\/10 { --tw-ring-color: rgb(255 255 255 / 0.1); }
+html.dark .ring-white\/20 { --tw-ring-color: rgb(255 255 255 / 0.2); }
+html.dark .ring-white\/30 { --tw-ring-color: rgb(255 255 255 / 0.3); }
+html.dark .ring-white\/40 { --tw-ring-color: rgb(255 255 255 / 0.4); }
+html.dark .ring-white\/50 { --tw-ring-color: rgb(255 255 255 / 0.5); }
