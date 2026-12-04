@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Clock, Search, Shield, Sparkles } from 'lucide-react'
+import { Boxes, Clock, Search, Shield, Sparkles } from 'lucide-react'
+import { ModulesCatalog, TenantModulesModal } from '../components/AdminModules'
 import { api } from '../lib/api'
 import { supabase, type Plan, type TenantStatus } from '../lib/supabase'
 import { PLAN_LABEL, STATUS_LABEL, brl, daysUntil, fmtDate } from '../lib/format'
@@ -31,6 +32,8 @@ export default function Admin() {
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [tab, setTab] = useState<'empresas' | 'modulos' | 'planos' | 'ambiente'>('empresas')
+  const [modsOf, setModsOf] = useState<TenantRow | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -81,12 +84,22 @@ export default function Admin() {
 
   return (
     <>
-      <PageHeader title="Admin da plataforma" subtitle="Empresas, planos, pedidos e período grátis" />
+      <PageHeader title="Admin da plataforma" subtitle="Empresas, módulos, planos e ambiente" />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {notice && <div className="mb-4"><Alert kind="success">{notice}</Alert></div>}
 
-      <div className="mb-4"><EnvironmentSettings /></div>
-      <PlatformBilling />
+      <div className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
+        {([['empresas', 'Empresas'], ['modulos', 'Módulos'], ['planos', 'Planos e cobrança'], ['ambiente', 'Ambiente']] as const).map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-testid={`admin-tab-${k}`}
+            className={`-mb-px shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium ${tab === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{l}</button>
+        ))}
+      </div>
+
+      {tab === 'modulos' && <ModulesCatalog />}
+      {tab === 'planos' && <PlatformBilling />}
+      {tab === 'ambiente' && <EnvironmentSettings />}
+      {modsOf && <TenantModulesModal tenantId={modsOf.id} tenantName={modsOf.name} onClose={(c) => { setModsOf(null); if (c) setNotice(`Módulos de ${modsOf.name} salvos. A empresa vê as mudanças no próximo acesso.`) }} />}
+      {tab === 'empresas' && <>
 
       {stats && (
         <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -169,6 +182,7 @@ export default function Admin() {
                   </div>
                   <div className="flex flex-wrap gap-2 text-xs">
                     {free && <button onClick={() => patch(t.id, { extend_days: 7, status: 'trial' })} className="rounded-full bg-slate-100 px-3 py-1.5 font-medium hover:bg-slate-200">+7 dias de teste</button>}
+                    <button onClick={() => setModsOf(t)} className="flex items-center gap-1 rounded-full bg-brand-50 px-3 py-1.5 font-medium text-brand-700 hover:bg-brand-100" data-testid="tenant-modules-btn"><Boxes size={12} /> Módulos e ramos</button>
                     <button onClick={() => patch(t.id, { protected: !t.protected })} className="rounded-full bg-slate-100 px-3 py-1.5 font-medium hover:bg-slate-200">
                       {t.protected ? 'Remover proteção' : 'Proteger contra exclusão'}
                     </button>
@@ -180,6 +194,7 @@ export default function Admin() {
           {rows.length === 0 && <p className="py-8 text-center text-sm text-slate-500">Nenhuma empresa encontrada.</p>}
         </div>
       )}
+      </>}
     </>
   )
 }

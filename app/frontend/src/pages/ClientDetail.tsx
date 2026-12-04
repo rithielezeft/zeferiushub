@@ -94,7 +94,7 @@ export default function ClientDetail() {
   const ok = (m: Parameters<typeof access>[0]) => access(m) === 'view' || access(m) === 'edit'
   const tabs: { key: Tab; label: string; show: boolean }[] = [
     { key: 'resumo', label: 'Resumo', show: true },
-    { key: 'bens', label: asset?.plural ?? '', show: !!asset },
+    { key: 'bens', label: (segment.assets?.length ?? 0) > 1 ? 'Bens' : asset?.plural ?? '', show: !!asset },
     { key: 'ordens', label: segment.orderPlural, show: ok('orders') },
     { key: 'contratos', label: 'Contratos', show: ok('contracts') },
     { key: 'orcamentos', label: 'Orçamentos', show: ok('quotes') },
@@ -189,7 +189,12 @@ export default function ClientDetail() {
             {client.notes && <Card className="p-4 lg:col-span-2"><p className="mb-1 font-medium">Observações</p><p className="whitespace-pre-line text-sm text-slate-600">{client.notes}</p></Card>}
           </div>
         )}
-        {tab === 'bens' && asset && <ClientAssets client={client} def={asset} readOnly={!canEdit} autoNew={assetNew > 0} key={assetNew} />}
+        {tab === 'bens' && asset && (segment.assets?.length ?? 0) > 1 && (
+          <div className="flex flex-col gap-6">
+            {segment.assets!.map((a, i) => <div key={a.kind}><p className="mb-2 font-medium">{a.plural}</p><ClientAssets client={client} def={a} onlyKind readOnly={!canEdit} autoNew={i === 0 && assetNew > 0} key={`${a.kind}-${assetNew}`} /></div>)}
+          </div>
+        )}
+        {tab === 'bens' && asset && (segment.assets?.length ?? 0) <= 1 && <ClientAssets client={client} def={asset} readOnly={!canEdit} autoNew={assetNew > 0} key={assetNew} />}
         {tab === 'ordens' && <ClientOrders client={client} />}
         {tab === 'contratos' && <ClientContracts client={client} />}
         {tab === 'orcamentos' && <ClientQuotes clientId={client.id} />}

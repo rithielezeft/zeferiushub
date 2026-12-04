@@ -38,6 +38,10 @@ export interface Segment {
   productFields?: FieldDef[]
   /** Categorias sugeridas para os produtos. */
   productCategories?: string[]
+  /** Todos os tipos de bem da empresa (ramo principal + ramos adicionais liberados pelo admin). */
+  assets?: AssetDef[]
+  /** Ramos adicionais ativos nesta empresa. */
+  extras?: SegmentId[]
 }
 
 export type SegmentId = 'geral' | 'oficina' | 'eletrica' | 'hidraulica' | 'refrigeracao' | 'internet' | 'assistencia' | 'salao' | 'construcao'
@@ -338,3 +342,40 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
 
 export const SEGMENT_LIST = Object.values(SEGMENTS)
 export const segmentOf = (id: string | null | undefined): Segment => SEGMENTS[(id as SegmentId) ?? 'geral'] ?? SEGMENTS.geral
+
+const uniqBy = <T,>(list: T[], key: (x: T) => string) => { const seen = new Set<string>(); return list.filter((x) => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true }) }
+
+/** O que cada ramo acrescenta quando é adicionado a uma empresa de outro ramo (texto para o admin). */
+export function segmentAdds(s: Segment): string[] {
+  const out: string[] = []
+  if (s.asset) out.push(`${s.asset.plural} do cliente (${s.asset.fields.slice(0, 3).map((f) => f.label.toLowerCase()).join(', ')}…)`)
+  if (s.orderFields.length) out.push(`campos na OS: ${s.orderFields.slice(0, 3).map((f) => f.label.toLowerCase()).join(', ')}${s.orderFields.length > 3 ? '…' : ''}`)
+  if (s.orderTypes.length) out.push(`tipos de OS: ${s.orderTypes.slice(0, 3).join(', ')}${s.orderTypes.length > 3 ? '…' : ''}`)
+  if (s.productFields?.length) out.push(`campos do produto: ${s.productFields.map((f) => f.label.toLowerCase()).join(', ')}`)
+  if (s.retail) out.push('estoque e frente de caixa em destaque')
+  return out
+}
+
+/**
+ * Ramo da empresa com os ramos adicionais liberados pelo admin da plataforma:
+ * nomes e menu seguem o ramo principal; campos, tipos de OS, bens e campos de produto somam os dos adicionais.
+ */
+export function composeSegment(primaryId: string | null | undefined, extraIds: string[] | null | undefined): Segment {
+  const base = segmentOf(primaryId)
+  const extras = (extraIds ?? []).map((id) => SEGMENTS[id as SegmentId]).filter((x): x is Segment => !!x && x.id !== base.id)
+  const all = [base, ...extras]
+  const assets = uniqBy(all.map((x) => x.asset).filter((a): a is AssetDef => !!a), (a) => a.kind)
+  if (!extras.length) return { ...base, assets, extras: [] }
+  const productFields = uniqBy(all.flatMap((x) => x.productFields ?? []), (f) => f.key)
+  return {
+    ...base,
+    asset: base.asset ?? assets[0] ?? null,
+    assets,
+    orderTypes: [...new Set(all.flatMap((x) => x.orderTypes))],
+    orderFields: uniqBy(all.flatMap((x) => x.orderFields), (f) => f.key),
+    productFields: productFields.length ? productFields : undefined,
+    productCategories: [...new Set(all.flatMap((x) => x.productCategories ?? []))],
+    retail: base.retail,
+    extras: extras.map((x) => x.id),
+  }
+}

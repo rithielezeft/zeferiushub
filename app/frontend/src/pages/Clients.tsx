@@ -313,7 +313,7 @@ export function ClientEditor({ client, readOnly, onClose, onCreated, initialTab 
   const tabs: { key: Tab; label: string; disabled?: boolean; hidden?: boolean }[] = [
     { key: 'cadastro', label: '01 · Cadastro' },
     { key: 'endereco', label: '02 · Endereço' },
-    ...(segment.asset ? [{ key: 'bens' as Tab, label: segment.asset.plural, disabled: !saved }] : []),
+    ...(segment.asset ? [{ key: 'bens' as Tab, label: (segment.assets?.length ?? 0) > 1 ? 'Bens' : segment.asset.plural, disabled: !saved }] : []),
     { key: 'contratos', label: 'Contratos', disabled: !saved, hidden: access('contracts') === 'none' },
     { key: 'ordens', label: segment.orderPlural, disabled: !saved, hidden: access('orders') === 'none' },
   ].filter((t) => !('hidden' in t && t.hidden)).map((t, i) => ({ ...t, label: `${String(i + 1).padStart(2, '0')} · ${t.label}` }))
@@ -454,7 +454,8 @@ export function ClientEditor({ client, readOnly, onClose, onCreated, initialTab 
         </form>
       )}
 
-      {tab === 'bens' && saved && segment.asset && <ClientAssets client={saved} def={segment.asset} readOnly={readOnly} />}
+      {tab === 'bens' && saved && (segment.assets?.length ?? 0) > 1 && <div className="flex flex-col gap-6">{segment.assets!.map((a) => <div key={a.kind}><p className="mb-2 font-medium">{a.plural}</p><ClientAssets client={saved} def={a} onlyKind /></div>)}</div>}
+      {tab === 'bens' && saved && (segment.assets?.length ?? 0) <= 1 && segment.asset && <ClientAssets client={saved} def={segment.asset} readOnly={readOnly} />}
       {tab === 'contratos' && saved && <ClientContracts client={saved} />}
       {tab === 'ordens' && saved && <ClientOrders client={saved} />}
     </Modal>
@@ -463,7 +464,7 @@ export function ClientEditor({ client, readOnly, onClose, onCreated, initialTab 
 
 interface Asset { id: string; client_id: string; kind: string; title: string; data: Record<string, string>; active: boolean }
 
-export function ClientAssets({ client, def, readOnly, autoNew }: { client: FullClient; def: AssetDef; readOnly?: boolean; autoNew?: boolean }) {
+export function ClientAssets({ client, def, readOnly, autoNew, onlyKind }: { client: FullClient; def: AssetDef; readOnly?: boolean; autoNew?: boolean; onlyKind?: boolean }) {
   const { current } = useAuth()
   const [rows, setRows] = useState<Asset[] | null>(null)
   const [editing, setEditing] = useState<Asset | null | 'new'>(null)
@@ -472,9 +473,11 @@ export function ClientAssets({ client, def, readOnly, autoNew }: { client: FullC
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('client_assets').select('*').eq('client_id', client.id).order('created_at')
+    let q = supabase.from('client_assets').select('*').eq('client_id', client.id)
+    if (onlyKind) q = q.eq('kind', def.kind)
+    const { data } = await q.order('created_at')
     setRows((data as Asset[]) ?? [])
-  }, [client.id])
+  }, [client.id, onlyKind, def.kind])
   useEffect(() => { load() }, [load])
   useEffect(() => { if (autoNew && !readOnly) open('new') }, [autoNew])
 

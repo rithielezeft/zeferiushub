@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { segmentOf, type Segment } from '../lib/segments'
+import { composeSegment, type Segment } from '../lib/segments'
 import { supabase, type ItemKey, type Level, type Membership, type Module, type PermKey, type Profile, type Role } from '../lib/supabase'
 
 const TENANT_KEY = 'gestao.tenant'
@@ -59,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle(),
       supabase
         .from('memberships')
-        .select('role, permissions, tenant:tenants(id,name,plan,status,trial_ends_at,plan_paid_until,protected,segment,logo)')
+        .select('role, permissions, tenant:tenants(id,name,plan,status,trial_ends_at,plan_paid_until,protected,segment,logo,extra_segments,module_overrides)')
         .eq('user_id', s.user.id)
         .order('created_at'),
     ])
@@ -102,7 +102,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const access = (module: Module): Access => {
     if (!current) return 'none'
     if (blocked) return 'locked'
-    if (isFree && !FREE_MODULES.includes(module)) return 'locked'
+    // liberação ou bloqueio feito pelo admin da plataforma para esta empresa vale mais que o plano
+    const override = (current.tenant as { module_overrides?: Record<string, boolean> }).module_overrides?.[module]
+    if (override === false && !isPlatformAdmin) return 'locked'
+    if (isFree && !FREE_MODULES.includes(module) && override !== true) return 'locked'
     if (isPlatformAdmin || current.role === 'owner' || current.role === 'admin') return 'edit'
     return effective?.[module] ?? current.permissions?.[module] ?? (module === 'finance' ? 'none' : 'edit')
   }
@@ -125,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     perm,
     isFree,
     hasPaidPlan: !isFree && !blocked,
-    segment: segmentOf(current?.tenant.segment),
+    segment: composeSegment(current?.tenant.segment, (current?.tenant as { extra_segments?: string[] } | undefined)?.extra_segments),
     selectTenant: (id) => {
       store.set(TENANT_KEY, id)
       setTenantId(id)
