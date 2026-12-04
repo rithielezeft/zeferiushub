@@ -34,6 +34,22 @@ O instalador pergunta a pasta `websites` (ex.: `/var/www/websites`), a chave **s
 Ele não mexe em outros sites: cria só `websites/zeferiushub/` e um arquivo de configuração para
 `hub.zeferius.com.br`, testando antes de recarregar o servidor web.
 
+## Convivendo com outros sistemas no mesmo Raspberry
+
+O instalador foi feito para não derrubar o que já roda no aparelho:
+
+- **Antes de mexer**, confere se a configuração atual do nginx/Apache está saudável. Se já houver erro, para sem alterar nada.
+- **Só arquivos próprios**: `websites/zeferiushub/`, o serviço `zeferiushub-api` e um único arquivo de site (`zeferiushub.conf`). Nenhuma outra configuração é editada.
+- **Testa antes de recarregar** o servidor web (recarga suave, sem queda). Se o teste falhar, remove o arquivo novo.
+- **Porta própria**: procura a partir da 8010 uma porta que nenhum outro sistema usa (inclusive serviços parados e containers Docker), ouvindo só em `127.0.0.1`.
+- **Portas 80/443 de outro sistema** (Caddy, Traefik, Docker…): não mexe nelas; gera a regra pronta para você adicionar.
+- **Recursos limitados**: o backend tem teto de 300 MB de memória e 60% de CPU, com prioridade menor, para não apertar o outro sistema.
+- **HTTPS só para `hub.zeferius.com.br`**: os certificados dos outros domínios não são tocados.
+- **Desfazer**: `sudo bash instalar.sh --desinstalar` remove só o serviço e a configuração do Zeferius Hub.
+
+Rode sempre primeiro `sudo bash instalar.sh --verificar`: mostra o que está nas portas 80/443, os serviços já rodando,
+memória, disco, porta escolhida e DNS — sem alterar nada.
+
 ## Atualizar
 
 ```bash

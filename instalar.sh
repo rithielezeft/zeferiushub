@@ -6,6 +6,7 @@
 #     sudo bash instalar.sh                 # instala ou atualiza
 #     sudo bash instalar.sh --so-https      # só emite/renova o HTTPS (depois de ajustar o DNS)
 #     sudo bash instalar.sh --verificar     # só mostra o que encontraria, sem mudar nada
+#     sudo bash instalar.sh --desinstalar   # remove só o Zeferius Hub (serviço e config do site); os outros sistemas ficam intactos
 #
 #  Cuidados com os outros sites do servidor:
 #   • tudo do sistema fica em  <websites>/zeferiushub/  (nada é apagado fora dessa pasta)
@@ -28,6 +29,7 @@ MODE="instalar"
 case "${1:-}" in
   --so-https) MODE="https" ;;
   --verificar) MODE="verificar" ;;
+  --desinstalar) MODE="desinstalar" ;;
   ""|--instalar) ;;
   *) echo "Opção desconhecida: $1"; exit 2 ;;
 esac
@@ -103,12 +105,41 @@ if [[ -f "/etc/systemd/system/$SERVICE.service" ]]; then
   PORT="$(grep -oP -- '--port \K[0-9]+' "/etc/systemd/system/$SERVICE.service" || true)"
 fi
 port_used() { ss -ltnH 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
+# porta citada por outro sistema (serviço parado, docker-compose, configs) também conta como ocupada
+port_reserved() {
+  grep -RIlsE "(^|[^0-9])$1([^0-9]|$)" /etc/systemd/system /etc/nginx /etc/apache2 /etc/caddy /etc/docker 2>/dev/null \
+    | grep -v "$SERVICE\|/$SITE_ID\.conf" | head -1 | grep -q . && return 0
+  command -v docker >/dev/null 2>&1 && docker ps -a --format '{{.Ports}}' 2>/dev/null | grep -qE "[:>]$1(->|/)" && return 0
+  return 1
+}
 if [[ -z "$PORT" ]]; then
-  for p in $(seq 8010 8099); do port_used "$p" || { PORT="$p"; break; }; done
+  for p in $(seq 8010 8099); do port_used "$p" || port_reserved "$p" || { PORT="$p"; break; }; done
 fi
+[[ -n "$PORT" ]] || { erro "Não achei porta livre entre 8010 e 8099."; exit 1; }
 ok "Porta do backend: 127.0.0.1:$PORT"
 
-# 4) DNS
+# 4) o que já está rodando aqui (para não atrapalhar)
+LISTEN80="$(ss -ltnpH 'sport = :80' 2>/dev/null | grep -oP 'users:\(\("\K[^"]+' | sort -u | tr '\n' ' ' || true)"
+LISTEN443="$(ss -ltnpH 'sport = :443' 2>/dev/null | grep -oP 'users:\(\("\K[^"]+' | sort -u | tr '\n' ' ' || true)"
+ok "Porta 80: ${LISTEN80:-livre} · porta 443: ${LISTEN443:-livre}"
+OTHER_PROXY=""
+for prog in caddy traefik docker-proxy lighttpd haproxy node python3 java; do
+  if [[ " $LISTEN80 $LISTEN443 " == *" $prog "* ]]; then OTHER_PROXY="$prog"; fi
+done
+if [[ -n "$OTHER_PROXY" && -z "$WEB" ]]; then
+  aviso "As portas 80/443 estão com '$OTHER_PROXY' (outro sistema). O instalador NÃO vai mexer nelas:"
+  aviso "ele prepara o site e o backend, e mostra a regra para você adicionar no '$OTHER_PROXY'."
+  WEB="outro"
+fi
+MEM_FREE="$(awk '/MemAvailable/ {printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)"
+DISK_FREE="$(df -Pm "$WEBSITES" 2>/dev/null | awk 'NR==2{print $4}' || echo 99999)"
+ok "Memória disponível: ${MEM_FREE} MB · disco livre: ${DISK_FREE} MB"
+[[ "$DISK_FREE" -lt 600 ]] && { erro "Pouco espaço em disco (precisa de ~600 MB)."; exit 1; }
+[[ "$MEM_FREE" -lt 250 ]] && aviso "Pouca memória livre: o backend usa ~100 MB e fica limitado a 300 MB para não apertar o outro sistema."
+SYS_RUNNING="$(systemctl list-units --type=service --state=running --no-legend 2>/dev/null | awk '{print $1}' | grep -vE '^(systemd|dbus|ssh|cron|getty|user@|rsyslog|polkit|udisks|avahi|bluetooth|wpa_|dhcpcd|NetworkManager|ModemManager|triggerhappy|rng-tools|hciuart|alsa|serial-getty)' | head -15 | tr '\n' ' ' || true)"
+[[ -n "$SYS_RUNNING" ]] && ok "Serviços já rodando (não serão tocados): $SYS_RUNNING"
+
+# 5) DNS
 PUBLIC_IP="$(curl -4fsS --max-time 6 https://api.ipify.org 2>/dev/null || curl -4fsS --max-time 6 https://ifconfig.me 2>/dev/null || true)"
 DNS_IP="$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk 'NR==1{print $1}' || true)"
 DNS_OK=0
@@ -119,13 +150,35 @@ if [[ "$MODE" == "verificar" ]]; then
   azul "Só verificação: nada foi alterado."; exit 0
 fi
 
+if [[ "$MODE" == "desinstalar" ]]; then
+  azul "Removendo só o Zeferius Hub"
+  confirmar "Parar o serviço $SERVICE e remover a configuração do site $DOMAIN?" || exit 0
+  systemctl disable --now "$SERVICE" 2>/dev/null || true
+  rm -f "/etc/systemd/system/$SERVICE.service"; systemctl daemon-reload
+  for c in "/etc/nginx/sites-enabled/$SITE_ID.conf" "/etc/nginx/sites-available/$SITE_ID.conf" "/etc/nginx/conf.d/$SITE_ID.conf"; do [[ -e "$c" ]] && rm -f "$c"; done
+  if command -v nginx >/dev/null 2>&1 && nginx -t >/dev/null 2>&1; then systemctl reload nginx 2>/dev/null || true; fi
+  if command -v a2dissite >/dev/null 2>&1; then a2dissite -q "$SITE_ID" >/dev/null 2>&1 || true; rm -f "/etc/apache2/sites-available/$SITE_ID.conf"; apache2ctl configtest >/dev/null 2>&1 && systemctl reload apache2 || true; fi
+  ok "Serviço e configuração removidos. Os arquivos continuam em $BASE (apague à mão se quiser)."
+  exit 0
+fi
+
+# antes de qualquer mudança: o servidor web atual precisa estar saudável, senão não mexemos em nada
+if [[ "$WEB" == "nginx" ]] && ! nginx -t >/dev/null 2>&1; then
+  erro "A configuração atual do nginx JÁ tem erro (antes do Zeferius Hub). Para não arriscar os outros sites, nada foi alterado:"
+  nginx -t || true; exit 1
+fi
+if [[ "$WEB" == "apache" || "$WEB" == "httpd" ]]; then
+  CTL0="apache2ctl"; command -v apache2ctl >/dev/null 2>&1 || CTL0="apachectl"
+  if ! $CTL0 configtest >/dev/null 2>&1; then erro "A configuração atual do Apache JÁ tem erro. Nada foi alterado:"; $CTL0 configtest || true; exit 1; fi
+fi
+
 # ------------------------------------------------------------------ HTTPS
 emitir_https() {
   azul "HTTPS para $DOMAIN"
   if [[ -n "$PANEL" ]]; then aviso "Use o painel $PANEL para emitir o certificado (Let's Encrypt) de $DOMAIN."; return 0; fi
   if [[ $DNS_OK -ne 1 ]]; then aviso "O DNS ainda não aponta para cá. Depois de criar o registro A, rode:  sudo bash instalar.sh --so-https"; return 0; fi
   local plugin=""
-  case "$WEB" in nginx) plugin="nginx" ;; apache|httpd) plugin="apache" ;; *) aviso "Sem servidor web, pulei o HTTPS."; return 0 ;; esac
+  case "$WEB" in nginx) plugin="nginx" ;; apache|httpd) plugin="apache" ;; outro) aviso "O HTTPS fica com o $OTHER_PROXY (ex.: o Caddy emite sozinho)."; return 0 ;; *) aviso "Sem servidor web, pulei o HTTPS."; return 0 ;; esac
   if ! command -v certbot >/dev/null 2>&1 || ! certbot plugins 2>/dev/null | grep -q "$plugin"; then
     if command -v apt-get >/dev/null 2>&1; then apt-get install -y -q certbot "python3-certbot-$plugin" >/dev/null
     elif command -v dnf >/dev/null 2>&1; then dnf install -y -q certbot "python3-certbot-$plugin" >/dev/null
@@ -262,6 +315,11 @@ WorkingDirectory=$APPDIR/backend
 ExecStart=$APPDIR/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port $PORT --proxy-headers --forwarded-allow-ips 127.0.0.1
 Restart=always
 RestartSec=3
+# limites para dividir o aparelho com outros sistemas sem atrapalhar
+Nice=5
+MemoryMax=300M
+CPUQuota=60%
+TasksMax=64
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
@@ -352,6 +410,23 @@ if [[ -n "$PANEL" ]]; then
   echo "    • regra de SPA: arquivos inexistentes → /index.html"
   echo "  Exemplo de configuração nginx salvo em: $BASE/nginx-exemplo.conf"
   NGINX_BLOCK > "$BASE/nginx-exemplo.conf"
+elif [[ "$WEB" == "outro" ]]; then
+  azul "Servidor web de outro sistema ($OTHER_PROXY): nada foi alterado nele"
+  NGINX_BLOCK > "$BASE/nginx-exemplo.conf"
+  cat > "$BASE/caddy-exemplo.txt" <<CADDY
+$DOMAIN {
+    encode gzip
+    handle /api/* { reverse_proxy 127.0.0.1:$PORT }
+    handle /v1/* { reverse_proxy 127.0.0.1:$PORT }
+    handle {
+        root * $PUBLIC
+        try_files {path} /index.html
+        file_server
+    }
+}
+CADDY
+  aviso "Adicione no $OTHER_PROXY um site para $DOMAIN servindo $PUBLIC e encaminhando /api/ e /v1/ para 127.0.0.1:$PORT."
+  aviso "Exemplos prontos: $BASE/caddy-exemplo.txt e $BASE/nginx-exemplo.conf. Me mande a config dele que eu preparo a regra exata."
 elif [[ "$WEB" == "nginx" ]]; then
   azul "Configurando o nginx (arquivo novo, só para $DOMAIN)"
   if [[ -d /etc/nginx/sites-available ]]; then CONF="/etc/nginx/sites-available/$SITE_ID.conf"; LINK="/etc/nginx/sites-enabled/$SITE_ID.conf"
