@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type SelectHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react'
 import { X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
@@ -160,23 +161,54 @@ export interface MenuItem {
   hidden?: boolean
 }
 
-/** Botão "⋯" com menu de ações. */
+/** Botão "⋯" com menu de ações. O menu flutua sobre a página (não é cortado por tabelas ou caixas com rolagem). */
 export function ActionMenu({ items, label = 'Ações' }: { items: MenuItem[]; label?: string }) {
   const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ top: number; left: number; up: boolean; maxH: number } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const visible = items.filter((i) => !i.hidden)
+  const W = 240
+
+  const place = () => {
+    const r = btn.current?.getBoundingClientRect()
+    if (!r) return
+    const vh = window.innerHeight, vw = window.innerWidth
+    const want = Math.min(visible.length * 44 + 10, 420)
+    const below = vh - r.bottom - 8, above = r.top - 8
+    const up = below < want && above > below
+    const left = Math.max(8, Math.min(r.right - W, vw - W - 8))
+    setPos({ top: up ? r.top - 4 : r.bottom + 4, left, up, maxH: Math.max(140, (up ? above : below) - 4) })
+  }
+
   useEffect(() => {
     if (!open) return
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    place()
+    const close = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (!ref.current?.contains(t) && !menu.current?.contains(t)) setOpen(false)
+    }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }
+    const reflow = () => place()
     document.addEventListener('mousedown', close)
-    document.addEventListener('keydown', esc)
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
+    document.addEventListener('keydown', esc, true)
+    window.addEventListener('resize', reflow)
+    window.addEventListener('scroll', reflow, true)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', esc, true)
+      window.removeEventListener('resize', reflow)
+      window.removeEventListener('scroll', reflow, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
-  const visible = items.filter((i) => !i.hidden)
+
   if (!visible.length) return null
   return (
     <div ref={ref} className="relative" onClick={(e) => e.stopPropagation()}>
       <button
+        ref={btn}
         type="button"
         onClick={() => setOpen(!open)}
         aria-label={label}
@@ -185,8 +217,15 @@ export function ActionMenu({ items, label = 'Ações' }: { items: MenuItem[]; la
       >
         ⋯
       </button>
-      {open && (
-        <div role="menu" className="absolute right-0 z-40 mt-1 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+      {open && pos && createPortal(
+        <div
+          ref={menu}
+          role="menu"
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          style={{ position: 'fixed', top: pos.top, left: pos.left, width: W, maxHeight: pos.maxH, transform: pos.up ? 'translateY(-100%)' : undefined, zIndex: 70 }}
+          className="overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
+        >
           {visible.map((i) => (
             <button
               key={i.label}
@@ -199,7 +238,8 @@ export function ActionMenu({ items, label = 'Ações' }: { items: MenuItem[]; la
               {i.label}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )
