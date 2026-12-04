@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Ban, Calendar, CheckCircle2, MessageCircle, Pencil, Plus, Printer, QrCode, RotateCcw, Search, Trash2, User, Wallet } from 'lucide-react'
+import { Ban, Calendar, CheckCircle2, Eye, FileText, Hash, MessageCircle, Pencil, Plus, Printer, QrCode, Receipt, RotateCcw, Search, StickyNote, Trash2, User, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { useClientOptions, useMembers, useOrderTypes, useTeams } from '../lib/hooks'
@@ -8,7 +8,8 @@ import DynamicFields from '../components/DynamicFields'
 import { ORDER_STATUS, brl, fmtDateTime, fromLocalInput, localDate, num, toLocalInput, whatsapp } from '../lib/format'
 import NfseSection from '../components/Nfse'
 import { ChargeModal, ChargesSection, useCanCharge, usePaymentProviders } from '../components/Charges'
-import { CloseOrderModal, ReceiptModal, orderTotals, type CostLine } from '../components/OrderClose'
+import { CloseOrderModal, ReceiptEditModal, ReceiptModal, orderTotals, type CostLine } from '../components/OrderClose'
+import { OrderView } from '../components/OrderView'
 import { ActionMenu, Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from '../components/ui'
 
 type Status = keyof typeof ORDER_STATUS
@@ -37,6 +38,12 @@ export interface Order {
   service_type: string | null
   costs: CostLine[] | null
   closing_notes: string | null
+  protocol?: string
+  receipt_issued_at?: string | null
+  receipt_payer?: string | null
+  receipt_method?: string | null
+  receipt_notes?: string | null
+  receipt_sent_at?: string | null
 }
 
 const FILTERS = [
@@ -52,6 +59,10 @@ export default function Orders() {
   const [closingOrder, setClosingOrder] = useState<Order | null>(null)
   const [receiptOrder, setReceiptOrder] = useState<Order | null>(null)
   const [chargingOrder, setChargingOrder] = useState<Order | null>(null)
+  const [receiptEdit, setReceiptEdit] = useState<Order | null>(null)
+  const [viewing, setViewing] = useState<string | null>(params.get('os'))
+  const [backToView, setBackToView] = useState<string | null>(null)
+  const [noteCount, setNoteCount] = useState<Map<string, number>>(new Map())
   const canChargeOrders = useCanCharge(true)
   const payProviders = usePaymentProviders()
   const { clients } = useClientOptions()
@@ -70,6 +81,10 @@ export default function Orders() {
     if (!tenantId) return
     const { data } = await supabase.from('service_orders').select('*').eq('tenant_id', tenantId).order('number', { ascending: false }).limit(300)
     setItems((data as Order[]) ?? [])
+    const { data: ns } = await supabase.from('order_notes').select('order_id').eq('tenant_id', tenantId).limit(2000)
+    const cnt = new Map<string, number>()
+    ;((ns ?? []) as { order_id: string }[]).forEach((n) => cnt.set(n.order_id, (cnt.get(n.order_id) ?? 0) + 1))
+    setNoteCount(cnt)
     const ids = [...new Set(((data ?? []) as Order[]).map((o) => o.asset_id).filter(Boolean))] as string[]
     if (ids.length) {
       const { data: as } = await supabase.from('client_assets').select('id, title').in('id', ids)
@@ -91,7 +106,7 @@ export default function Orders() {
     if (!f.match(o.status)) return false
     if (mine && o.assigned_to !== session?.user.id) return false
     const t = q.trim().toLowerCase()
-    return !t || o.title.toLowerCase().includes(t) || (clientName.get(o.client_id) ?? '').toLowerCase().includes(t) || String(o.number) === t
+    return !t || o.title.toLowerCase().includes(t) || (clientName.get(o.client_id) ?? '').toLowerCase().includes(t) || String(o.number) === t || (o.protocol ?? '').includes(t)
   })
 
   const canEditOrders = access('orders') === 'edit'
@@ -110,6 +125,7 @@ export default function Orders() {
     setEditing(null)
     if (params.get('novo')) setParams({}, { replace: true })
     if (changed) load()
+    if (backToView) { setViewing(backToView); setBackToView(null) }
   }
 
   return (
@@ -132,7 +148,7 @@ export default function Orders() {
       </div>
       <div className="relative mb-4">
         <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-        <Input placeholder="Buscar por título, cliente ou número" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" />
+        <Input placeholder="Buscar por título, cliente, número ou protocolo" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" />
       </div>
 
       {!items ? (
@@ -147,9 +163,14 @@ export default function Orders() {
         <div className="grid gap-2">
           {visible.map((o) => (
             <Card key={o.id} className="flex items-start gap-2 p-4 transition hover:border-brand-500">
-              <button onClick={() => setEditing(o)} className="flex min-w-0 flex-1 flex-col gap-2 text-left sm:flex-row sm:items-center sm:justify-between">
+              <button onClick={() => setViewing(o.id)} data-testid="order-card" className="flex min-w-0 flex-1 flex-col gap-2 text-left sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="text-xs text-slate-400">Nº {o.number}{o.order_type ? ` · ${o.order_type}` : ''}</p>
+                  <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
+                    <span>Nº {o.number}{o.order_type ? ` · ${o.order_type}` : ''}</span>
+                    {o.protocol && <span className="inline-flex items-center gap-0.5 font-mono"><Hash size={10} />{o.protocol}</span>}
+                    {(noteCount.get(o.id) ?? 0) > 0 && <span className="inline-flex items-center gap-0.5 text-amber-600"><StickyNote size={11} />{noteCount.get(o.id)}</span>}
+                    {o.receipt_issued_at && <span className="inline-flex items-center gap-0.5 text-emerald-600"><Receipt size={11} />recibo</span>}
+                  </p>
                   <p className="truncate font-medium">{o.title}</p>
                   <p className="truncate text-sm text-slate-500">{clientName.get(o.client_id) ?? '—'}{o.asset_id && assetTitle.get(o.asset_id) ? ` · ${assetTitle.get(o.asset_id)}` : ''}</p>
                   <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
@@ -165,10 +186,14 @@ export default function Orders() {
               <ActionMenu
                 label={`Ações da OS ${o.number}`}
                 items={[
-                  { label: 'Abrir / editar', icon: <Pencil size={16} />, onClick: () => setEditing(o) },
+                  { label: 'Ver detalhes', icon: <Eye size={16} />, onClick: () => setViewing(o.id) },
+                  { label: 'Editar', icon: <Pencil size={16} />, onClick: () => setEditing(o), hidden: !canEditOrders },
                   { label: 'Fechar e informar custos', icon: <CheckCircle2 size={16} />, onClick: () => setClosingOrder(o), hidden: !canEditOrders || ['done', 'cancelled'].includes(o.status) },
-                  { label: 'Recibo', icon: <Printer size={16} />, onClick: () => setReceiptOrder(o), hidden: o.status !== 'done' },
-                  { label: 'Cobrar cliente (Pix / link)', icon: <QrCode size={16} />, onClick: () => setChargingOrder(o), hidden: !canChargeOrders || o.status === 'cancelled' },
+                  { label: o.receipt_issued_at ? 'Ver recibo' : 'Gerar recibo', icon: <Printer size={16} />, onClick: () => setReceiptOrder(o), hidden: o.status !== 'done' },
+                  { label: 'Editar recibo', icon: <Receipt size={16} />, onClick: () => setReceiptEdit(o), hidden: o.status !== 'done' || !canEditOrders },
+                  { label: 'Enviar recibo por WhatsApp', icon: <MessageCircle size={16} />, onClick: () => setReceiptOrder(o), hidden: o.status !== 'done' },
+                  { label: 'Gerar pagamento (Pix / link)', icon: <QrCode size={16} />, onClick: () => setChargingOrder(o), hidden: !canChargeOrders || o.status === 'cancelled' },
+                  { label: 'Gerar nota fiscal', icon: <FileText size={16} />, onClick: () => setViewing(o.id), hidden: o.status !== 'done' },
                   { label: 'Reabrir', icon: <RotateCcw size={16} />, onClick: () => setStatus(o, 'in_progress'), hidden: !can('owner', 'admin') || o.status !== 'done' },
                   { label: 'Cancelar', icon: <Ban size={16} />, onClick: () => setStatus(o, 'cancelled'), hidden: !canEditOrders || ['done', 'cancelled'].includes(o.status) },
                   { label: 'Excluir', icon: <Trash2 size={16} />, onClick: () => removeOrder(o), danger: true, hidden: !can('owner', 'admin') },
@@ -180,6 +205,11 @@ export default function Orders() {
       )}
 
       {editing && <OrderEditor order={editing === 'new' ? null : editing} clients={clients} members={members} onClose={close} />}
+      {viewing && !editing && (
+        <OrderView orderId={viewing} onClose={(c) => { setViewing(null); if (params.get('os')) setParams({}, { replace: true }); if (c) load() }}
+          onEdit={(o) => { setBackToView(o.id); setViewing(null); setEditing(o) }} />
+      )}
+      {receiptEdit && <ReceiptEditModal order={receiptEdit} clientName={clientName.get(receiptEdit.client_id)} onClose={(c) => { setReceiptEdit(null); if (c) load() }} />}
       {closingOrder && (
         <CloseOrderModal
           order={closingOrder}
@@ -206,7 +236,7 @@ export default function Orders() {
           onClose={() => setChargingOrder(null)}
         />
       )}
-      {receiptOrder && <ReceiptModal order={receiptOrder} onClose={() => setReceiptOrder(null)} />}
+      {receiptOrder && <ReceiptModal order={receiptOrder} onClose={() => setReceiptOrder(null)} onChanged={load} />}
     </>
   )
 }

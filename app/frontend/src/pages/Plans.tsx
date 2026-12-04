@@ -1,3 +1,4 @@
+import { SupportContactCard } from '../components/SupportContact'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Clock, Copy, ExternalLink, Lock, RefreshCw } from 'lucide-react'
@@ -177,7 +178,10 @@ export default function Plans({ blocked = false }: { blocked?: boolean }) {
       </div>
 
       {blocked ? (
+<>
+        <div className="mx-auto mt-6 max-w-md"><SupportContactCard reason={isFreePlan ? 'período gratuito encerrado' : 'plano vencido'} company={current?.tenant.name} /></div>
         <button onClick={signOut} className="mt-6 w-full text-center text-sm text-slate-500 hover:underline">Sair</button>
+        </>
       ) : (
         <p className="mt-6 text-center text-sm text-slate-500"><Link to="/" className="text-brand-600 hover:underline">Voltar para a Central</Link></p>
       )}

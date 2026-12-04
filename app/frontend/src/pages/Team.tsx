@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { HardHat, Pencil, Plus, SlidersHorizontal, Trash2, UserPlus } from 'lucide-react'
+import { Copy, Eye, EyeOff, HardHat, KeyRound, MessageCircle, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, UserPlus } from 'lucide-react'
 import { supabase, type Level, type Module, type Role } from '../lib/supabase'
-import { api } from '../lib/api'
+import { appName, publicBase } from '../lib/env'
+import { Avatar } from '../components/UserBits'
 import { useAuth } from '../auth/AuthProvider'
 import { useTeams, type SectorOption, type TeamOption } from '../lib/hooks'
 import { ITEM_PERMS, MODULE_LABEL, PLAN_LABEL, ROLE_LABEL, SETTING_PERMS } from '../lib/format'
@@ -18,6 +19,7 @@ interface Member {
   team_id: string | null
   email: string
   full_name: string | null
+  avatar_url?: string | null
 }
 
 export const PALETTE = ['#2f6fed', '#7c3aed', '#db2777', '#e11d48', '#ea580c', '#d97706', '#16a34a', '#0d9488', '#0891b2', '#475569']
@@ -59,10 +61,10 @@ function People({ teams, sectors }: { teams: TeamOption[]; sectors: SectorOption
   const load = useCallback(async () => {
     if (!tenantId) return
     const { data: ms } = await supabase.from('memberships').select('user_id, role, permissions, is_technician, job_title, color, sector_id, team_id').eq('tenant_id', tenantId).order('created_at')
-    const rows = (ms ?? []) as Omit<Member, 'email' | 'full_name'>[]
-    const { data: ps } = rows.length ? await supabase.from('profiles').select('id, email, full_name').in('id', rows.map((m) => m.user_id)) : { data: [] }
-    const byId = new Map(((ps ?? []) as { id: string; email: string; full_name: string | null }[]).map((p) => [p.id, p]))
-    setMembers(rows.map((m) => ({ ...m, permissions: m.permissions ?? {}, email: byId.get(m.user_id)?.email ?? '—', full_name: byId.get(m.user_id)?.full_name ?? null })))
+    const rows = (ms ?? []) as Omit<Member, 'email' | 'full_name' | 'avatar_url'>[]
+    const { data: ps } = rows.length ? await supabase.from('profiles').select('id, email, full_name, avatar_url').in('id', rows.map((m) => m.user_id)) : { data: [] }
+    const byId = new Map(((ps ?? []) as { id: string; email: string; full_name: string | null; avatar_url: string | null }[]).map((p) => [p.id, p]))
+    setMembers(rows.map((m) => ({ ...m, permissions: m.permissions ?? {}, email: byId.get(m.user_id)?.email ?? '—', full_name: byId.get(m.user_id)?.full_name ?? null, avatar_url: byId.get(m.user_id)?.avatar_url ?? null })))
   }, [tenantId])
   useEffect(() => { load() }, [load])
 
@@ -73,7 +75,8 @@ function People({ teams, sectors }: { teams: TeamOption[]; sectors: SectorOption
   async function remove(m: Member) {
     if (!confirm(`Remover ${m.full_name || m.email} da empresa?`)) return
     try {
-      await api(`/api/tenants/${tenantId}/members/${m.user_id}`, { method: 'DELETE' })
+      const { error } = await supabase.rpc('team_remove_member', { p_tenant: tenantId, p_user: m.user_id })
+      if (error) throw new Error(error.message)
       load()
     } catch (err) {
       setNotice((err as Error).message)
@@ -102,9 +105,11 @@ function People({ teams, sectors }: { teams: TeamOption[]; sectors: SectorOption
           {visible.map((m) => (
             <div key={m.user_id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white" style={{ background: m.color || '#94a3b8' }}>
-                  {(m.full_name || m.email).slice(0, 1).toUpperCase()}
-                </span>
+                {m.avatar_url ? <Avatar src={m.avatar_url} name={m.full_name || m.email} size={40} /> : (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white" style={{ background: m.color || '#94a3b8' }}>
+                    {(m.full_name || m.email).slice(0, 1).toUpperCase()}
+                  </span>
+                )}
                 <div className="min-w-0">
                   <p className="truncate font-medium">{m.full_name || m.email} {m.user_id === me && <span className="text-xs text-slate-400">(você)</span>}</p>
                   <p className="truncate text-sm text-slate-500">{m.email}</p>
@@ -133,7 +138,7 @@ function People({ teams, sectors }: { teams: TeamOption[]; sectors: SectorOption
 
       {inviting && tenantId && (
         <InviteModal tenantId={tenantId} technician={inviting === 'tech'} teams={teams} sectors={sectors}
-          onClose={(msg) => { setInviting(null); if (msg) { setNotice(msg); load() } }} />
+          onClose={(msg) => { setInviting(null); if (msg) { setNotice(msg); load() } }} onCreated={() => load()} />
       )}
       {editing && tenantId && (
         <MemberModal tenantId={tenantId} member={editing} isSelf={editing.user_id === me} teams={teams} sectors={sectors}
@@ -181,52 +186,106 @@ function OrgFields({ v, set, teams, sectors }: {
   )
 }
 
-function InviteModal({ tenantId, technician, teams, sectors, onClose }: {
-  tenantId: string; technician: boolean; teams: TeamOption[]; sectors: SectorOption[]; onClose: (msg?: string) => void
+/** Senha legível e forte (sem caracteres que confundem, como 0/O e l/1). */
+export function makePassword() {
+  const abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  const a = new Uint32Array(10)
+  crypto.getRandomValues(a)
+  return Array.from(a, (n) => abc[n % abc.length]).join('')
+}
+
+function PasswordInput({ value, onChange, testid }: { value: string; onChange: (v: string) => void; testid?: string }) {
+  const [show, setShow] = useState(false)
+  return (
+    <div className="flex gap-2">
+      <div className="relative flex-1">
+        <Input type={show ? 'text' : 'password'} autoComplete="new-password" value={value} onChange={(e) => onChange(e.target.value)} className="pr-10" data-testid={testid} />
+        <button type="button" onClick={() => setShow(!show)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-600" aria-label={show ? 'Esconder senha' : 'Mostrar senha'}>
+          {show ? <EyeOff size={16} /> : <Eye size={16} />}
+        </button>
+      </div>
+      <Button type="button" variant="secondary" onClick={() => { onChange(makePassword()); setShow(true) }} title="Gerar senha"><RefreshCw size={16} /> <span className="hidden sm:inline">Gerar</span></Button>
+    </div>
+  )
+}
+
+/** Mostra o acesso criado para repassar à pessoa (copiar ou mandar no WhatsApp). */
+function AccessCard({ name, email, password, phone }: { name: string; email: string; password?: string; phone?: string }) {
+  const base = publicBase() || window.location.origin
+  const url = /^https?:\/\//.test(base) ? base : ''
+  const text = `Olá, ${name.split(' ')[0]}! Seu acesso ao ${appName()}:${url ? `\nEndereço: ${url}` : ''}\nE-mail: ${email}${password ? `\nSenha: ${password}` : '\nUse a senha que você já tem.'}\n\nDepois de entrar, você pode trocar a senha em Meu perfil.`
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="flex flex-col gap-3" data-testid="access-card">
+      <Alert kind="success">{password ? 'Pessoa cadastrada. Repasse o acesso abaixo:' : 'Esta pessoa já tinha conta e foi adicionada à empresa. Ela entra com a senha que já usa.'}</Alert>
+      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-sm">
+        {url && <p>Endereço: {url}</p>}
+        <p>E-mail: {email}</p>
+        {password && <p>Senha: <b data-testid="access-password">{password}</b></p>}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" variant="secondary" onClick={async () => { try { await navigator.clipboard.writeText(text); setCopied(true) } catch { /* sem área de transferência */ } }}><Copy size={16} /> {copied ? 'Copiado!' : 'Copiar'}</Button>
+        <a href={`https://wa.me/${(phone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700"><MessageCircle size={16} /> WhatsApp</a>
+      </div>
+    </div>
+  )
+}
+
+function InviteModal({ tenantId, technician, teams, sectors, onClose, onCreated }: {
+  tenantId: string; technician: boolean; teams: TeamOption[]; sectors: SectorOption[]; onClose: (msg?: string) => void; onCreated: () => void
 }) {
-  const [form, setForm] = useState({ email: '', full_name: '', role: 'member' as 'admin' | 'member' })
+  const [form, setForm] = useState({ email: '', full_name: '', role: 'member' as 'admin' | 'member', password: makePassword(), phone: '' })
   const [org, setOrg] = useState({ job_title: technician ? 'Técnico' : '', sector_id: '', team_id: '', color: PALETTE[Math.floor(Math.random() * PALETTE.length)], is_technician: technician })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<{ created: boolean } | null>(null)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (!form.full_name.trim()) return setError('Informe o nome.')
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) return setError('Todo usuário precisa de um e-mail válido.')
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) return setError('Informe um e-mail válido: ele é o login da pessoa.')
+    if (form.password.length < 8) return setError('A senha precisa ter pelo menos 8 caracteres.')
     setBusy(true)
     setError('')
-    try {
-      const r = await api<{ user_id: string; invited: boolean; note?: string }>(`/api/tenants/${tenantId}/members`, {
-        method: 'POST',
-        body: JSON.stringify({ ...form, email: form.email.trim(), full_name: form.full_name.trim() }),
-      })
-      await supabase.rpc('update_member_profile', {
-        p_tenant: tenantId, p_user: r.user_id, p_sector: org.sector_id || null, p_team: org.team_id || null,
-        p_job_title: org.job_title, p_is_technician: org.is_technician, p_color: org.color,
-      })
-      onClose(r.note ?? (r.invited ? `Convite enviado para ${form.email}.` : `${form.email} já tinha conta e foi adicionado à empresa.`))
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setBusy(false)
-    }
+    const { data, error } = await supabase.rpc('team_add_member', {
+      p_tenant: tenantId, p_email: form.email.trim(), p_password: form.password, p_full_name: form.full_name.trim(), p_role: form.role,
+    })
+    if (error) { setBusy(false); return setError(error.message.replace(/^.*?ERROR:\s*/, '')) }
+    const r = data as { user_id: string; created: boolean }
+    await supabase.rpc('update_member_profile', {
+      p_tenant: tenantId, p_user: r.user_id, p_sector: org.sector_id || null, p_team: org.team_id || null,
+      p_job_title: org.job_title, p_is_technician: org.is_technician, p_color: org.color,
+    })
+    setBusy(false)
+    setDone({ created: r.created })
+    onCreated()
   }
 
   return (
-    <Modal open title={technician ? 'Novo técnico' : 'Novo usuário'} onClose={() => onClose()}>
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        {error && <Alert>{error}</Alert>}
-        <Field label="Nome *"><Input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
-        <Field label="E-mail *"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-        <Field label="Papel">
-          <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'admin' | 'member' })}>
-            <option value="member">{ROLE_LABEL.member}</option>
-            <option value="admin">{ROLE_LABEL.admin} (acesso total e gerencia a equipe)</option>
-          </Select>
-        </Field>
-        <OrgFields v={org} set={(p) => setOrg({ ...org, ...p })} teams={teams} sectors={sectors} />
-        <Button type="submit" loading={busy}>{technician ? 'Cadastrar técnico' : 'Enviar convite'}</Button>
-      </form>
+    <Modal open title={technician ? 'Novo técnico' : 'Novo usuário'} onClose={() => onClose(done ? `${form.full_name.trim()} foi adicionado(a) à equipe.` : undefined)}>
+      {done ? (
+        <div className="flex flex-col gap-4">
+          <AccessCard name={form.full_name.trim()} email={form.email.trim().toLowerCase()} password={done.created ? form.password : undefined} phone={form.phone} />
+          <Button onClick={() => onClose(`${form.full_name.trim()} foi adicionado(a) à equipe.`)}>Concluir</Button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          {error && <Alert>{error}</Alert>}
+          <Field label="Nome *"><Input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} data-testid="invite-name" /></Field>
+          <Field label="E-mail (login) *"><Input type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} data-testid="invite-email" /></Field>
+          <Field label="Senha de acesso *"><PasswordInput value={form.password} onChange={(v) => setForm({ ...form, password: v })} testid="invite-password" /></Field>
+          <p className="-mt-2 text-xs text-slate-500">Mínimo de 8 caracteres. A pessoa pode trocar depois em Meu perfil. Se o e-mail já tiver conta, ela continua com a senha atual.</p>
+          <Field label="WhatsApp da pessoa (para enviar o acesso)"><Input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="(11) 98888-7777" /></Field>
+          <Field label="Papel">
+            <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'admin' | 'member' })}>
+              <option value="member">{ROLE_LABEL.member}</option>
+              <option value="admin">{ROLE_LABEL.admin} (acesso total e gerencia a equipe)</option>
+            </Select>
+          </Field>
+          <OrgFields v={org} set={(p) => setOrg({ ...org, ...p })} teams={teams} sectors={sectors} />
+          <Button type="submit" loading={busy} data-testid="invite-submit"><UserPlus size={16} /> {technician ? 'Cadastrar técnico' : 'Cadastrar usuário'}</Button>
+        </form>
+      )}
     </Modal>
   )
 }
@@ -247,7 +306,8 @@ function MemberModal({ tenantId, member, isSelf, teams, sectors, onClose }: {
     setError('')
     try {
       if (role !== member.role && member.role !== 'owner' && !isSelf) {
-        await api(`/api/tenants/${tenantId}/members/${member.user_id}`, { method: 'PATCH', body: JSON.stringify({ role }) })
+        const { error: re } = await supabase.rpc('team_set_role', { p_tenant: tenantId, p_user: member.user_id, p_role: role })
+        if (re) throw new Error(re.message)
       }
       const { error } = await supabase.rpc('update_member_profile', {
         p_tenant: tenantId, p_user: member.user_id, p_sector: org.sector_id || null, p_team: org.team_id || null,
@@ -276,8 +336,30 @@ function MemberModal({ tenantId, member, isSelf, teams, sectors, onClose }: {
         </Field>
         <OrgFields v={org} set={(p) => setOrg({ ...org, ...p })} teams={teams} sectors={sectors} />
         <Button onClick={save} loading={busy}>Salvar</Button>
+        {!isSelf && member.role !== 'owner' && <NewPassword tenantId={tenantId} member={member} />}
       </div>
     </Modal>
+  )
+}
+
+function NewPassword({ tenantId, member }: { tenantId: string; member: Member }) {
+  const [open, setOpen] = useState(false)
+  const [pw, setPw] = useState(makePassword())
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center justify-center gap-2 text-sm font-medium text-brand-600 hover:underline" data-testid="member-new-password"><KeyRound size={15} /> Definir nova senha</button>
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3">
+      <p className="text-sm font-medium">Nova senha para {member.full_name || member.email}</p>
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <PasswordInput value={pw} onChange={setPw} testid="member-password" />
+      <Button type="button" variant="secondary" loading={busy} data-testid="member-password-save" onClick={async () => {
+        setBusy(true); setMsg(null)
+        const { error } = await supabase.rpc('team_set_password', { p_tenant: tenantId, p_user: member.user_id, p_password: pw })
+        setBusy(false)
+        setMsg(error ? { kind: 'error', text: error.message.replace(/^.*?ERROR:\s*/, '') } : { kind: 'success', text: `Senha alterada. Repasse para a pessoa: ${pw}` })
+      }}>Salvar nova senha</Button>
+    </div>
   )
 }
 

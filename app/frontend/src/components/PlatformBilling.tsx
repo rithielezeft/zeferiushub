@@ -159,19 +159,29 @@ function PlanEditor({ plan, onClose }: { plan: PlatformPlan; onClose: (changed?:
   )
 }
 
-/** Contato que aparece para todas as empresas em Ajuda e suporte. */
-function SupportContact({ onSave }: { onSave: (v: { support_whatsapp: string | null; support_email: string | null }) => void }) {
-  const [v, setV] = useState<{ whatsapp: string; email: string } | null>(null)
-  useEffect(() => { supabase.rpc('get_support_contact').then(({ data }) => { const d = (data ?? {}) as { whatsapp?: string | null; email?: string | null }; setV({ whatsapp: d.whatsapp ?? '', email: d.email ?? '' }) }) }, [])
+/** Contato que aparece em Ajuda e suporte e para empresas suspensas ou bloqueadas. */
+function SupportContact({ onSave: _onSave }: { onSave: (v: { support_whatsapp: string | null; support_email: string | null }) => void }) {
+  const [v, setV] = useState<{ whatsapp: string; email: string; phone: string; message: string } | null>(null)
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
+  useEffect(() => { supabase.rpc('get_support_contact').then(({ data }) => { const d = (data ?? {}) as Record<string, string | null>; setV({ whatsapp: d.whatsapp ?? '', email: d.email ?? '', phone: d.phone ?? '', message: d.message ?? '' }) }) }, [])
   if (!v) return null
+  const save = async () => {
+    setMsg(null)
+    const { error } = await supabase.rpc('admin_set_support', { p_whatsapp: v.whatsapp, p_email: v.email, p_phone: v.phone, p_message: v.message })
+    setMsg(error ? { kind: 'error', text: error.message.replace(/^.*?ERROR:\s*/, '') } : { kind: 'success', text: 'Contato do suporte salvo.' })
+  }
   return (
-    <div className="mt-2 border-t border-slate-100 pt-3">
-      <p className="mb-2 text-sm font-medium">Suporte da plataforma</p>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="WhatsApp do suporte"><Input value={v.whatsapp} onChange={(e) => setV({ ...v, whatsapp: e.target.value })} placeholder="(11) 99999-9999" /></Field>
-        <Field label="E-mail do suporte"><Input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></Field>
+    <div className="mt-2 border-t border-slate-100 pt-3" data-testid="support-admin">
+      <p className="mb-1 text-sm font-medium">Suporte da plataforma</p>
+      <p className="mb-2 text-xs text-slate-500">Aparece em Ajuda e suporte e na tela das empresas suspensas, canceladas ou com plano vencido.</p>
+      {msg && <div className="mb-2"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
+      <div className="grid gap-2 sm:grid-cols-3">
+        <Field label="WhatsApp"><Input value={v.whatsapp} onChange={(e) => setV({ ...v, whatsapp: e.target.value })} placeholder="(11) 99999-9999" data-testid="support-wa-input" /></Field>
+        <Field label="E-mail"><Input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} data-testid="support-email-input" /></Field>
+        <Field label="Telefone"><Input value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} placeholder="(11) 3333-4444" /></Field>
       </div>
-      <Button variant="secondary" className="mt-2" onClick={() => onSave({ support_whatsapp: v.whatsapp.trim() || null, support_email: v.email.trim() || null })} data-testid="support-save">Salvar contato do suporte</Button>
+      <Field label="Recado para quem está suspenso (opcional)"><Textarea rows={2} value={v.message} onChange={(e) => setV({ ...v, message: e.target.value })} placeholder="Ex.: Atendimento de segunda a sexta, das 9h às 18h." /></Field>
+      <Button variant="secondary" className="mt-2" onClick={save} data-testid="support-save">Salvar contato do suporte</Button>
     </div>
   )
 }

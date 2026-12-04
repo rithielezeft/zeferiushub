@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Download, Package, Plus, Printer, X } from 'lucide-react'
+import { Download, MessageCircle, Package, Plus, Printer, Share2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
-import { brl, fmtDate, fmtDateTime, num } from '../lib/format'
+import { brl, fmtDate, fmtDateTime, num, whatsapp } from '../lib/format'
 import SignaturePad from './SignaturePad'
 import { receiptPdf } from '../lib/pdf'
 import { saveFile } from '../lib/download'
@@ -28,6 +28,79 @@ export interface ClosableOrder {
   signed_at: string | null
   finished_at: string | null
   materials: string | null
+  protocol?: string | null
+  receipt_issued_at?: string | null
+  receipt_payer?: string | null
+  receipt_method?: string | null
+  receipt_notes?: string | null
+  receipt_sent_at?: string | null
+}
+
+export const RECEIPT_METHODS = ['Dinheiro', 'Pix', 'Cartão de crédito', 'Cartão de débito', 'Boleto', 'Transferência', 'A prazo']
+
+/** Texto do recibo para mandar no WhatsApp. */
+export function receiptText(o: ClosableOrder, company: string, clientName: string) {
+  const t = orderTotals(o)
+  const lines = [
+    ...(t.service > 0 ? [`• ${[o.order_type, o.service_type].filter(Boolean).join(' · ') || 'Serviço'} — ${o.title}: ${brl(t.service)}`] : []),
+    ...(o.costs ?? []).filter((l) => num(l.price) > 0).map((l) => `• ${l.description} (${num(l.qty).toLocaleString('pt-BR')}x): ${brl(num(l.qty) * num(l.price))}`),
+  ]
+  return [
+    `*Recibo nº ${o.number}* — ${company}`,
+    o.protocol ? `Protocolo: ${o.protocol}` : null,
+    `Data: ${fmtDate(o.receipt_issued_at ?? o.finished_at ?? new Date().toISOString())}`,
+    `Cliente: ${o.receipt_payer || clientName}`,
+    '',
+    ...lines,
+    '',
+    `*Total: ${brl(t.total)}*`,
+    o.receipt_method ? `Forma de pagamento: ${o.receipt_method}` : null,
+    o.receipt_notes ? `\n${o.receipt_notes}` : null,
+    '',
+    `Declaramos que recebemos de ${o.receipt_payer || clientName} a importância de ${brl(t.total)} referente aos serviços acima. Obrigado pela confiança!`,
+  ].filter((x) => x !== null).join('\n')
+}
+
+/** Editar os dados do recibo: quem pagou, forma de pagamento, observações e data. */
+export function ReceiptEditModal({ order, clientName, onClose }: { order: ClosableOrder; clientName?: string; onClose: (changed?: boolean) => void }) {
+  const [f, setF] = useState({
+    payer: order.receipt_payer ?? clientName ?? '',
+    method: order.receipt_method ?? '',
+    notes: order.receipt_notes ?? '',
+    date: (order.receipt_issued_at ?? order.finished_at ?? new Date().toISOString()).slice(0, 10),
+  })
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setBusy(true)
+    const { error } = await supabase.from('service_orders').update({
+      receipt_payer: f.payer.trim() || null, receipt_method: f.method || null, receipt_notes: f.notes.trim() || null,
+      receipt_issued_at: new Date(`${f.date}T12:00:00`).toISOString(),
+    }).eq('id', order.id)
+    setBusy(false)
+    if (error) return setErr('Não foi possível salvar o recibo.')
+    onClose(true)
+  }
+  return (
+    <Modal open title={`Editar recibo · nº ${order.number}`} onClose={() => onClose()}>
+      <div className="flex flex-col gap-4">
+        {err && <Alert>{err}</Alert>}
+        <Field label="Recebido de"><Input value={f.payer} onChange={(e) => setF({ ...f, payer: e.target.value })} data-testid="receipt-payer" /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Forma de pagamento">
+            <Select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} data-testid="receipt-method">
+              <option value="">Não informar</option>
+              {RECEIPT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+            </Select>
+          </Field>
+          <Field label="Data do recibo"><Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+        </div>
+        <Field label="Observações no recibo"><Textarea rows={3} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Ex.: Garantia de 90 dias para o serviço executado." data-testid="receipt-notes" /></Field>
+        <p className="text-xs text-slate-500">Os itens e valores vêm do fechamento da OS. Para mudá-los, use "Editar fechamento".</p>
+        <Button onClick={save} loading={busy} data-testid="receipt-save">Salvar recibo</Button>
+      </div>
+    </Modal>
+  )
 }
 
 /** Valor cobrado = serviço (amount) + itens repassados ao cliente; custo = soma dos custos internos. */
@@ -162,13 +235,24 @@ interface CompanyInfo { name: string; document: string | null; phone: string | n
 interface ClientInfo { name: string; document: string | null; phone: string | null; address: string | null; number: number }
 
 /** Recibo de prestação de serviço com a marca da empresa. */
-export function ReceiptModal({ order, onClose }: { order: ClosableOrder; onClose: () => void }) {
+export function ReceiptModal({ order, onClose, onChanged }: { order: ClosableOrder; onClose: () => void; onChanged?: () => void }) {
   const { current, segment } = useAuth()
   const [company, setCompany] = useState<CompanyInfo | null>(null)
   const [client, setClient] = useState<ClientInfo | null>(null)
   const [assetTitle, setAssetTitle] = useState<string | null>(null)
   const [printMsg, setPrintMsg] = useState('')
   const [pdfBusy, setPdfBusy] = useState(false)
+  const [waBusy, setWaBusy] = useState(false)
+  const [waLinkUrl, setWaLinkUrl] = useState('')
+  const [sentMsg, setSentMsg] = useState('')
+  const issuedAt = order.receipt_issued_at ?? order.finished_at ?? new Date().toISOString()
+  const payer = order.receipt_payer || client?.name || ''
+
+  // abrir o recibo pela primeira vez = recibo gerado (fica registrado na OS)
+  useEffect(() => {
+    if (order.receipt_issued_at) return
+    supabase.from('service_orders').update({ receipt_issued_at: new Date().toISOString() }).eq('id', order.id).then(({ error }) => { if (!error) onChanged?.() })
+  }, [order.id, order.receipt_issued_at, onChanged])
 
   useEffect(() => {
     if (!current) return
@@ -188,25 +272,52 @@ export function ReceiptModal({ order, onClose }: { order: ClosableOrder; onClose
     }
   }
 
+  async function sendWhatsApp() {
+    setWaBusy(true); setSentMsg(''); setWaLinkUrl('')
+    const text = receiptText(order, company?.name ?? current?.tenant.name ?? '', client?.name ?? '')
+    const { error } = await supabase.rpc('order_send_receipt', { p_order: order.id, p_text: text })
+    setWaBusy(false)
+    if (!error) { setSentMsg('Recibo enviado pelo WhatsApp da empresa.'); onChanged?.(); return }
+    // sem WhatsApp conectado: abre a conversa no WhatsApp do aparelho com o texto pronto
+    if (/Conecte o WhatsApp/.test(error.message)) {
+      setWaLinkUrl(whatsapp(client?.phone ?? '', text))
+      await supabase.from('service_orders').update({ receipt_sent_at: new Date().toISOString() }).eq('id', order.id)
+      onChanged?.()
+    } else setPrintMsg(error.message.replace(/^.*?ERROR:\s*/, ''))
+  }
+
+  async function sharePdf() {
+    try {
+      const blob = await buildPdf()
+      const file = new File([blob], `Recibo ${order.number}.pdf`, { type: 'application/pdf' })
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: `Recibo ${order.number}` })
+      else await saveFile(`Recibo ${order.number}.pdf`, blob)
+    } catch (e) { if ((e as Error).name !== 'AbortError') setPrintMsg('Não foi possível compartilhar o PDF.') }
+  }
+
+  async function buildPdf() {
+    const items = [
+      ...(t.service > 0 ? [{ description: `${[order.order_type, order.service_type].filter(Boolean).join(' · ') || 'Serviço'} — ${order.title}`, qty: '1', value: brl(t.service) }] : []),
+      ...charged.map((l) => ({ description: l.description, qty: num(l.qty).toLocaleString('pt-BR'), value: brl(num(l.qty) * num(l.price)) })),
+    ]
+    return receiptPdf({
+      company: { name: company?.name ?? current?.tenant.name ?? '', document: company?.document, address: company?.address, phone: company?.phone, email: company?.email, logo: company?.logo },
+      number: order.number,
+      date: fmtDate(issuedAt),
+      client: { name: client?.name ?? '', code: client?.number ? `#${String(client.number).padStart(6, '0')}` : undefined, document: client?.document, address: client?.address },
+      assetLabel: segment.asset?.label, assetTitle,
+      items, total: brl(t.total),
+      notes: [order.protocol ? `Protocolo: ${order.protocol}` : null, order.receipt_method ? `Forma de pagamento: ${order.receipt_method}` : null, order.receipt_notes, order.closing_notes].filter(Boolean).join('\n') || null,
+      declaration: `Declaro que recebi de ${payer} a importância de ${brl(t.total)} referente aos serviços acima.`,
+      signature: order.signature, signedLine: order.signed_by ? `${order.signed_by} · ${fmtDateTime(order.signed_at)}` : client?.name,
+    })
+  }
+
   async function downloadPdf() {
     setPdfBusy(true)
     setPrintMsg('')
     try {
-      const items = [
-        ...(t.service > 0 ? [{ description: `${[order.order_type, order.service_type].filter(Boolean).join(' · ') || 'Serviço'} — ${order.title}`, qty: '1', value: brl(t.service) }] : []),
-        ...charged.map((l) => ({ description: l.description, qty: num(l.qty).toLocaleString('pt-BR'), value: brl(num(l.qty) * num(l.price)) })),
-      ]
-      const blob = await receiptPdf({
-        company: { name: company?.name ?? current?.tenant.name ?? '', document: company?.document, address: company?.address, phone: company?.phone, email: company?.email, logo: company?.logo },
-        number: order.number,
-        date: fmtDate(order.finished_at ?? new Date().toISOString()),
-        client: { name: client?.name ?? '', code: client?.number ? `#${String(client.number).padStart(6, '0')}` : undefined, document: client?.document, address: client?.address },
-        assetLabel: segment.asset?.label, assetTitle,
-        items, total: brl(t.total), notes: order.closing_notes,
-        declaration: `Declaro que recebi de ${client?.name ?? ''} a importância de ${brl(t.total)} referente aos serviços acima.`,
-        signature: order.signature, signedLine: order.signed_by ? `${order.signed_by} · ${fmtDateTime(order.signed_at)}` : client?.name,
-      })
-      await saveFile(`Recibo ${order.number}.pdf`, blob)
+      await saveFile(`Recibo ${order.number}.pdf`, await buildPdf())
     } catch (e) {
       setPrintMsg((e as Error).message || 'Não foi possível gerar o PDF.')
     } finally {
@@ -230,7 +341,8 @@ export function ReceiptModal({ order, onClose }: { order: ClosableOrder; onClose
           <div className="text-right">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Recibo de serviço</p>
             <p className="text-lg font-semibold">Nº {order.number}</p>
-            <p className="text-xs text-slate-500">{fmtDate(order.finished_at ?? new Date().toISOString())}</p>
+            <p className="text-xs text-slate-500">{fmtDate(issuedAt)}</p>
+            {order.protocol && <p className="text-[10px] text-slate-400">Protocolo {order.protocol}</p>}
           </div>
         </div>
 
@@ -256,10 +368,12 @@ export function ReceiptModal({ order, onClose }: { order: ClosableOrder; onClose
         </table>
         <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold"><span>Total</span><span>{brl(t.total)}</span></div>
 
+        {order.receipt_method && <p className="text-xs"><span className="text-slate-500">Forma de pagamento:</span> {order.receipt_method}</p>}
+        {order.receipt_notes && <p className="whitespace-pre-line rounded bg-slate-50 p-2 text-xs text-slate-600">{order.receipt_notes}</p>}
         {order.closing_notes && <p className="whitespace-pre-line rounded bg-slate-50 p-2 text-xs text-slate-600">{order.closing_notes}</p>}
 
         <p className="text-xs text-slate-600">
-          Declaro que recebi de <b>{client?.name}</b> a importância de <b>{brl(t.total)}</b> referente aos serviços acima.
+          Declaro que recebi de <b>{payer}</b> a importância de <b>{brl(t.total)}</b> referente aos serviços acima.
         </p>
 
         {order.signature?.startsWith('data:image/') && (
@@ -270,10 +384,20 @@ export function ReceiptModal({ order, onClose }: { order: ClosableOrder; onClose
         )}
       </div>
       {printMsg && <div className="no-print mt-3"><Alert kind="info">{printMsg}</Alert></div>}
+      {sentMsg && <div className="no-print mt-3"><Alert kind="success">{sentMsg}</Alert></div>}
+      {waLinkUrl && (
+        <div className="no-print mt-3 flex flex-col gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" data-testid="receipt-wa-link">
+          O WhatsApp da empresa não está conectado. Abra a conversa com o texto do recibo já pronto:
+          <a href={waLinkUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 font-medium text-white hover:bg-emerald-700"><MessageCircle size={16} /> Abrir no WhatsApp</a>
+        </div>
+      )}
       <div className="no-print mt-3 grid grid-cols-2 gap-2">
-        <Button onClick={downloadPdf} loading={pdfBusy}><Download size={16} /> Baixar PDF</Button>
+        <Button onClick={sendWhatsApp} loading={waBusy} className="col-span-2 bg-emerald-600 hover:bg-emerald-700" data-testid="receipt-send-wa"><MessageCircle size={16} /> Enviar para o WhatsApp do cliente</Button>
+        <Button variant="secondary" onClick={downloadPdf} loading={pdfBusy}><Download size={16} /> Baixar PDF</Button>
         <Button variant="secondary" onClick={print}><Printer size={16} /> Imprimir</Button>
+        {typeof navigator !== 'undefined' && 'share' in navigator && <Button variant="secondary" className="col-span-2" onClick={sharePdf}><Share2 size={16} /> Compartilhar PDF (WhatsApp, e-mail…)</Button>}
       </div>
+      {order.receipt_sent_at && <p className="no-print mt-2 text-center text-xs text-slate-500">Último envio: {fmtDateTime(order.receipt_sent_at)}</p>}
     </Modal>
   )
 }

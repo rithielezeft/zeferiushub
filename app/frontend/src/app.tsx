@@ -41,6 +41,7 @@ import Purchases from './pages/Purchases'
 import Audit from './pages/Audit'
 import Help from './pages/Help'
 import Chat from './pages/Chat'
+import { SupportContactCard } from './components/SupportContact'
 import { MfaChallenge, useNeedsMfa } from './components/TwoFactor'
 
 function PublicOnly({ children }: { children: ReactNode }) {
@@ -61,12 +62,13 @@ function Protected({ children }: { children: ReactNode }) {
     return <Plans blocked />
   if (current && ['suspended', 'cancelled'].includes(current.tenant.status) && !isPlatformAdmin)
     return (
-      <div className="mx-auto max-w-md p-6">
+      <div className="mx-auto flex max-w-md flex-col gap-4 p-6" data-testid="suspended">
         <Empty
-          title="Acesso suspenso"
-          text="A assinatura desta empresa está suspensa ou cancelada. Entre em contato com o suporte para reativar."
-          action={<button onClick={signOut} className="text-sm text-brand-600">Sair</button>}
+          title={current.tenant.status === 'cancelled' ? 'Conta cancelada' : 'Acesso suspenso'}
+          text={`A assinatura de ${current.tenant.name} está ${current.tenant.status === 'cancelled' ? 'cancelada' : 'suspensa'}. Fale com a gente para reativar — seus dados continuam guardados.`}
         />
+        <SupportContactCard reason={current.tenant.status === 'cancelled' ? 'conta cancelada' : 'conta suspensa'} company={current.tenant.name} />
+        <button onClick={signOut} className="text-sm text-brand-600 hover:underline">Sair</button>
       </div>
     )
   return <>{children}</>

@@ -1,3 +1,4 @@
+import { OrderView } from '../components/OrderView'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Building2, Car, ClipboardList, ExternalLink, FileSignature, FileText, Pencil, Mail, MapPin, MessageCircle, Phone, Plus, QrCode, Repeat, Search, Trash2, Upload, UserPlus } from 'lucide-react'
@@ -585,6 +586,8 @@ export function ClientOrders({ client }: { client: FullClient }) {
   const members = useMembers()
   const [rows, setRows] = useState<Order[] | null>(null)
   const [editing, setEditing] = useState<Order | null | 'new'>(null)
+  const [viewing, setViewing] = useState<string | null>(null)
+  const [backTo, setBackTo] = useState<string | null>(null)
   const a = access('orders')
   const load = useCallback(async () => {
     const { data } = await supabase.from('service_orders').select('*').eq('client_id', client.id).order('number', { ascending: false })
@@ -596,21 +599,24 @@ export function ClientOrders({ client }: { client: FullClient }) {
     <div className="flex flex-col gap-2">
       {a === 'edit' && <Button variant="secondary" onClick={() => setEditing('new')}><ClipboardList size={16} /> Abrir OS para este cliente</Button>}
       {!rows ? <Spinner /> : rows.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Nenhuma ordem de serviço.</p> : rows.map((o) => (
-        <button key={o.id} onClick={() => setEditing(o)} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 text-left hover:border-brand-500">
+        <button key={o.id} onClick={() => setViewing(o.id)} data-testid="client-order" className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 text-left hover:border-brand-500">
           <span className="min-w-0">
-            <span className="block text-xs text-slate-400">OS nº {o.number} · {fmtDate(o.created_at)}</span>
+            <span className="block text-xs text-slate-400">OS nº {o.number} · {fmtDate(o.created_at)}{o.protocol ? ` · protocolo ${o.protocol}` : ''}</span>
             <span className="block truncate text-sm font-medium">{o.title}</span>
           </span>
           <Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge>
         </button>
       ))}
+      {viewing && !editing && (
+        <OrderView orderId={viewing} onClose={(c) => { setViewing(null); if (c) load() }} onEdit={(o) => { setBackTo(o.id); setViewing(null); setEditing(o) }} />
+      )}
       {editing && (
         <OrderEditor
           order={editing === 'new' ? null : editing}
           clients={[{ id: client.id, name: client.name, phone: client.phone }]}
           members={members}
           presetClientId={client.id}
-          onClose={(changed) => { setEditing(null); if (changed) load() }}
+          onClose={(changed) => { setEditing(null); if (changed) load(); if (backTo) { setViewing(backTo); setBackTo(null) } }}
         />
       )}
     </div>

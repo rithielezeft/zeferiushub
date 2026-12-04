@@ -105,7 +105,7 @@ export function Spinner() {
 }
 
 /** Modal que vira "folha inferior" no celular. */
-export function Modal({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ open, title, onClose, children, wide = false, headerAction }: { open: boolean; title: string; onClose: () => void; children: ReactNode; wide?: boolean; headerAction?: ReactNode }) {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -123,14 +123,17 @@ export function Modal({ open, title, onClose, children }: { open: boolean; title
       <div
         role="dialog"
         aria-modal="true"
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-lg sm:rounded-2xl"
+        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{title}</h2>
+          <h2 className="min-w-0 truncate text-lg font-semibold">{title}</h2>
+          <div className="flex items-center gap-1">
+          {headerAction}
           <button onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Fechar">
             <X size={20} />
           </button>
+          </div>
         </div>
         {children}
       </div>
