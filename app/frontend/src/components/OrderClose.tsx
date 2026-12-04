@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, MessageCircle, Package, Plus, Printer, Share2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
 import { brl, fmtDate, fmtDateTime, num, whatsapp } from '../lib/format'
 import SignaturePad from './SignaturePad'
@@ -273,6 +274,7 @@ export function ReceiptModal({ order, onClose, onChanged }: { order: ClosableOrd
   const [pdfBusy, setPdfBusy] = useState(false)
   const [waBusy, setWaBusy] = useState(false)
   const [waLinkUrl, setWaLinkUrl] = useState('')
+  const pdfRef = useRef<Blob | null>(null)
   const [sentMsg, setSentMsg] = useState('')
   const issuedAt = order.receipt_issued_at ?? order.finished_at ?? new Date().toISOString()
   const payer = order.receipt_payer || client?.name || ''
@@ -301,18 +303,52 @@ export function ReceiptModal({ order, onClose, onChanged }: { order: ClosableOrd
     }
   }
 
+  const fileName = `Recibo ${order.number}.pdf`
+  const shortMsg = `Olá${client?.name ? `, ${client.name.split(' ')[0]}` : ''}! Segue o recibo nº ${order.number} em PDF. Obrigado pela confiança!`
+  const canShareFiles = () => {
+    try { return !!navigator.canShare?.({ files: [new File([new Blob(['%PDF'])], 'x.pdf', { type: 'application/pdf' })] }) } catch { return false }
+  }
+  async function markSent() {
+    await supabase.from('service_orders').update({ receipt_sent_at: new Date().toISOString() }).eq('id', order.id)
+    onChanged?.()
+  }
+
+  /** Envia o PDF do recibo, exatamente como gerado, como documento no WhatsApp do cliente. */
   async function sendWhatsApp() {
-    setWaBusy(true); setSentMsg(''); setWaLinkUrl('')
-    const text = receiptText(order, company?.name ?? current?.tenant.name ?? '', client?.name ?? '')
-    const { error } = await supabase.rpc('order_send_receipt', { p_order: order.id, p_text: text })
-    setWaBusy(false)
-    if (!error) { setSentMsg('Recibo enviado pelo WhatsApp da empresa.'); onChanged?.(); return }
-    // sem WhatsApp conectado: abre a conversa no WhatsApp do aparelho com o texto pronto
-    if (/Conecte o WhatsApp/.test(error.message)) {
-      setWaLinkUrl(whatsapp(client?.phone ?? '', text))
-      await supabase.from('service_orders').update({ receipt_sent_at: new Date().toISOString() }).eq('id', order.id)
+    setWaBusy(true); setSentMsg(''); setWaLinkUrl(''); setPrintMsg('')
+    let blob: Blob
+    try { blob = await buildPdf() } catch (e) { setWaBusy(false); return setPrintMsg((e as Error).message || 'Não foi possível gerar o PDF.') }
+    pdfRef.current = blob
+    try {
+      const b64 = await new Promise<string>((ok, fail) => {
+        const fr = new FileReader()
+        fr.onload = () => ok(String(fr.result).split(',')[1] ?? '')
+        fr.onerror = () => fail(new Error('Falha ao ler o PDF'))
+        fr.readAsDataURL(blob)
+      })
+      await api(`/api/orders/${order.id}/receipt/whatsapp`, { method: 'POST', body: JSON.stringify({ pdf_base64: b64, filename: fileName, caption: shortMsg }) })
+      setWaBusy(false)
+      setSentMsg('PDF do recibo enviado para o WhatsApp do cliente.')
       onChanged?.()
-    } else setPrintMsg(error.message.replace(/^.*?ERROR:\s*/, ''))
+    } catch (e) {
+      // WhatsApp da empresa não conectado (ou fora da janela de 24h): manda o PDF pelo WhatsApp do aparelho
+      setWaBusy(false)
+      const m = (e as Error).message || ''
+      setWaLinkUrl(whatsapp(client?.phone ?? '', shortMsg))
+      if (/24h/.test(m)) setPrintMsg(m)
+    }
+  }
+
+  /** Abre o compartilhamento do aparelho com o PDF (escolha o WhatsApp). Sem suporte, baixa o PDF e abre a conversa. */
+  async function sharePdfToWhatsApp() {
+    const blob = pdfRef.current ?? await buildPdf()
+    const file = new File([blob], fileName, { type: 'application/pdf' })
+    if (canShareFiles()) {
+      try { await navigator.share({ files: [file], text: shortMsg }); await markSent(); return } catch (e) { if ((e as Error).name === 'AbortError') return }
+    }
+    await saveFile(fileName, blob)
+    window.open(waLinkUrl || whatsapp(client?.phone ?? '', shortMsg), '_blank', 'noopener')
+    await markSent()
   }
 
   async function sharePdf() {
@@ -416,12 +452,17 @@ export function ReceiptModal({ order, onClose, onChanged }: { order: ClosableOrd
       {sentMsg && <div className="no-print mt-3"><Alert kind="success">{sentMsg}</Alert></div>}
       {waLinkUrl && (
         <div className="no-print mt-3 flex flex-col gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" data-testid="receipt-wa-link">
-          O WhatsApp da empresa não está conectado. Abra a conversa com o texto do recibo já pronto:
-          <a href={waLinkUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 font-medium text-white hover:bg-emerald-700"><MessageCircle size={16} /> Abrir no WhatsApp</a>
+          {canShareFiles()
+            ? 'O WhatsApp da empresa não está conectado. Toque abaixo e escolha o WhatsApp: o PDF do recibo vai como arquivo, sem mudanças.'
+            : 'O WhatsApp da empresa não está conectado. O PDF será baixado e a conversa do cliente vai abrir: é só anexar o arquivo baixado.'}
+          <button type="button" onClick={sharePdfToWhatsApp} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 font-medium text-white hover:bg-emerald-700" data-testid="receipt-share-wa">
+            <MessageCircle size={16} /> {canShareFiles() ? 'Enviar PDF pelo WhatsApp' : 'Baixar PDF e abrir o WhatsApp'}
+          </button>
+          <a href={waLinkUrl} target="_blank" rel="noreferrer" className="text-center text-xs underline">só abrir a conversa</a>
         </div>
       )}
       <div className="no-print mt-3 grid grid-cols-2 gap-2">
-        <Button onClick={sendWhatsApp} loading={waBusy} className="col-span-2 bg-emerald-600 hover:bg-emerald-700" data-testid="receipt-send-wa"><MessageCircle size={16} /> Enviar para o WhatsApp do cliente</Button>
+        <Button onClick={sendWhatsApp} loading={waBusy} className="col-span-2 bg-emerald-600 hover:bg-emerald-700" data-testid="receipt-send-wa"><MessageCircle size={16} /> Enviar PDF para o WhatsApp do cliente</Button>
         <Button variant="secondary" onClick={downloadPdf} loading={pdfBusy}><Download size={16} /> Baixar PDF</Button>
         <Button variant="secondary" onClick={print}><Printer size={16} /> Imprimir</Button>
         {typeof navigator !== 'undefined' && 'share' in navigator && <Button variant="secondary" className="col-span-2" onClick={sharePdf}><Share2 size={16} /> Compartilhar PDF (WhatsApp, e-mail…)</Button>}

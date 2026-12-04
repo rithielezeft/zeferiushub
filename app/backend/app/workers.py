@@ -18,7 +18,11 @@ from typing import Any
 from urllib.parse import urlparse
 
 import httpx
+import base64
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field
 
 from . import supabase_admin as sb
 from .auth import CurrentUser, get_current_user
@@ -190,6 +194,74 @@ async def chat_media(message_id: str, user: CurrentUser = Depends(get_current_us
     mime = media.get("mime") or file.headers.get("content-type", "application/octet-stream")
     name = (media.get("filename") or f"arquivo-{message_id[:8]}").replace('"', "")
     return Response(file.content, media_type=mime, headers={"Cache-Control": "private, max-age=3600", "Content-Disposition": f'inline; filename="{name}"'})
+
+
+class ReceiptPdfIn(BaseModel):
+    pdf_base64: str = Field(max_length=6_000_000)
+    filename: str = Field(default="Recibo.pdf", max_length=120)
+    caption: str | None = Field(default=None, max_length=900)
+
+
+def _wa_phone(raw: str | None) -> str | None:
+    d = re.sub(r"\D", "", raw or "")
+    if len(d) in (10, 11):
+        d = "55" + d
+    return d if 12 <= len(d) <= 15 else None
+
+
+@router.post("/api/orders/{order_id}/receipt/whatsapp")
+async def send_receipt_pdf(order_id: str, body: ReceiptPdfIn, user: CurrentUser = Depends(get_current_user)):
+    """Envia o PDF do recibo, do jeito que foi gerado, como documento no WhatsApp do cliente (número da própria empresa)."""
+    rows = await sb.select_as_user("service_orders", {"select": "id,tenant_id,client_id,number", "id": f"eq.{order_id}"}, user.token)
+    if not rows:
+        raise HTTPException(404, "OS não encontrada")
+    o = rows[0]
+    if not await sb.rpc("can_edit", {"p_tenant": o["tenant_id"], "p_module": "orders"}, user.token):
+        raise HTTPException(403, "Sem permissão nas ordens de serviço")
+    try:
+        pdf = base64.b64decode(body.pdf_base64, validate=True)
+    except ValueError:
+        raise HTTPException(422, "PDF inválido")
+    if not pdf.startswith(b"%PDF") or len(pdf) > 4_000_000:
+        raise HTTPException(422, "PDF inválido ou grande demais")
+    cl = await sb.select("clients", {"select": "phone,phone2", "tenant_id": f"eq.{o['tenant_id']}", "id": f"eq.{o['client_id']}"})
+    to = _wa_phone((cl[0].get("phone") or cl[0].get("phone2")) if cl else None)
+    if not to:
+        raise HTTPException(422, "O cliente não tem telefone de WhatsApp cadastrado")
+    cred = await sb.select("tenant_integrations", {"select": "api_key,settings,enabled", "tenant_id": f"eq.{o['tenant_id']}", "provider": "eq.whatsapp"})
+    if not cred or not cred[0].get("enabled") or not cred[0].get("api_key"):
+        raise HTTPException(409, "Conecte o WhatsApp em Empresa → Integrações")
+    st = cred[0].get("settings") or {}
+    phone_id = st.get("phone_number_id")
+    if not phone_id:
+        raise HTTPException(409, "Falta o ID do número do WhatsApp em Integrações")
+    auth = {"Authorization": f"Bearer {cred[0]['api_key']}"}
+    name = re.sub(r"[^\w .()-]", "", body.filename)[:100] or "Recibo.pdf"
+    try:
+        up = await http().post(f"{GRAPH}/{phone_id}/media", headers=auth,
+                               data={"messaging_product": "whatsapp", "type": "application/pdf"},
+                               files={"file": (name, pdf, "application/pdf")})
+        try:
+            up_body = up.json()
+        except ValueError:
+            up_body = {}
+        media_id = up_body.get("id") if up.is_success else None
+        if not media_id:
+            raise HTTPException(502, f"A Meta recusou o arquivo: {(up_body.get('error') or {}).get('message', up.text[:200])}")
+        doc: dict[str, Any] = {"id": media_id, "filename": name}
+        if body.caption:
+            doc["caption"] = body.caption
+        msg = await http().post(f"{GRAPH}/{phone_id}/messages", headers=auth,
+                                json={"messaging_product": "whatsapp", "to": to, "type": "document", "document": doc})
+    except httpx.HTTPError:
+        raise HTTPException(502, "Falha ao falar com o WhatsApp")
+    if not msg.is_success:
+        err = (msg.json().get("error") or {}) if msg.headers.get("content-type", "").startswith("application/json") else {}
+        if err.get("code") == 131047:
+            raise HTTPException(409, "Passaram 24h desde a última mensagem do cliente: a Meta só aceita modelo aprovado. Use “Compartilhar PDF”.")
+        raise HTTPException(502, f"O WhatsApp não aceitou o envio: {err.get('message', msg.text[:200])}")
+    await sb.update("service_orders", {"id": f"eq.{order_id}"}, {"receipt_sent_at": _now()})
+    return {"sent": True, "to": to[-4:]}
 
 
 # ------------------------------------------------------------------ webhooks
