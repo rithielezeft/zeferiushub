@@ -13,14 +13,14 @@ import { appName } from '../lib/env'
 import { Avatar, ThemeSwitch } from './UserBits'
 import { useChatCounts } from '../lib/notify'
 
-type Item = { to: string; label: string; icon: typeof LayoutDashboard; module?: Module; anyOf?: Module[]; mobileOnly?: boolean }
+type Item = { to: string; label: string; icon: typeof LayoutDashboard; module?: Module; anyOf?: Module[]; techOnly?: boolean }
 
 // Menu enxuto: cada módulo abre uma página de atalhos com as subpáginas.
 const NAV: Item[] = [
   { to: '/', label: 'Central', icon: LayoutDashboard },
   { to: '/clientes', label: 'Clientes', icon: Users, anyOf: ['clients', 'orders', 'quotes'] },
   { to: '/agenda', label: 'Agenda', icon: Calendar, module: 'agenda' },
-  { to: '/tecnico', label: 'Minha agenda', icon: MapPinned, module: 'orders', mobileOnly: true },
+  { to: '/tecnico', label: 'Minha agenda', icon: MapPinned, module: 'orders', techOnly: true },
   { to: '/estoque', label: 'Estoque', icon: Package, module: 'stock' },
   { to: '/vendas', label: 'Frente de caixa', icon: ShoppingCart, module: 'sales' },
   { to: '/financeiro', label: 'Financeiro', icon: Wallet, module: 'finance' },
@@ -39,7 +39,11 @@ export default function Layout() {
   const wide = location.pathname.startsWith('/atendimento')
 
   const nav = segment.retail ? [NAV[0], NAV[5], NAV[4], ...NAV.filter((_, i) => ![0, 3, 4, 5].includes(i))] : NAV
-  const items = nav.filter((i) => (!i.module || access(i.module) !== 'none') && (!i.anyOf || i.anyOf.some((m) => access(m) !== 'none')))
+  // "Minha agenda" só aparece no menu para quem foi cadastrado como técnico
+  const isTech = !!current?.is_technician
+  const items = nav.filter((i) => (!i.techOnly || isTech) && (!i.module || access(i.module) !== 'none') && (!i.anyOf || i.anyOf.some((m) => access(m) !== 'none')))
+  // barra do celular: 4 atalhos (os preferidos do ramo, completando com os próximos do menu)
+  const mobileTabs = [...items.filter((i) => MOBILE_TABS.includes(i.to)), ...items.filter((i) => !MOBILE_TABS.includes(i.to) && i.to !== '/empresa')].slice(0, 4)
   const isLocked = (i: Item) => (i.module ? access(i.module) === 'locked' : false)
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
@@ -75,7 +79,7 @@ export default function Layout() {
       )}
 
       <nav className="flex flex-1 flex-col gap-1">
-        {items.filter((i) => !i.mobileOnly).map((i) => (
+        {items.map((i) => (
           <NavLink key={i.to} to={i.to} end={i.to === '/'} className={linkCls} onClick={() => setDrawer(false)}>
             <i.icon size={18} /> <span className="flex-1">{i.label}</span>
             {isLocked(i) && <Lock size={14} className="text-slate-400" aria-label="Requer plano" />}
@@ -158,8 +162,7 @@ export default function Layout() {
 
       {/* Celular: barra inferior de navegação */}
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {items
-          .filter((i) => MOBILE_TABS.includes(i.to))
+        {mobileTabs
           .map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -176,7 +179,7 @@ export default function Layout() {
         <button
           onClick={() => setDrawer(true)}
           className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${
-            MOBILE_TABS.some((t) => (t === '/' ? location.pathname === '/' : location.pathname.startsWith(t))) ? 'text-slate-500' : 'text-brand-600'
+            mobileTabs.some(({ to: t }) => (t === '/' ? location.pathname === '/' : location.pathname.startsWith(t))) ? 'text-slate-500' : 'text-brand-600'
           }`}
         >
           <Menu size={22} /> Mais

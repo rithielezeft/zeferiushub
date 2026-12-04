@@ -43,6 +43,7 @@ export type PermKey = Module | ItemKey
 
 export interface Membership {
   role: Role
+  is_technician?: boolean
   permissions: Partial<Record<Module, Level>>
   tenant: Tenant
 }
