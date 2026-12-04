@@ -1,3 +1,4 @@
+import { examplesOf } from '../lib/segments'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Download, Eye, FileSignature, FileText, Plus, Printer, RefreshCw, Search, Star, Trash2 } from 'lucide-react'
@@ -183,7 +184,7 @@ export function ContractEditor({
   readOnly?: boolean
   onClose: (changed?: boolean) => void
 }) {
-  const { current, can } = useAuth()
+  const { current, can, segment } = useAuth()
   const company = useCompanyForTemplates()
   const { list: templates } = useContractTemplates()
   const [form, setForm] = useState({
@@ -297,7 +298,7 @@ export function ContractEditor({
               <option value="system">Texto padrão do sistema</option>
             </Select>
           </Field>
-          <Field label="Título *"><Input placeholder="Ex.: Manutenção elétrica mensal" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
+          <Field label="Título *"><Input placeholder={`Ex.: ${examplesOf(segment).contract}`} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Valor (R$)"><Input type="number" inputMode="decimal" min="0" step="0.01" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></Field>
             <Field label="Cobrança">

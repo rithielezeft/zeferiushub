@@ -1,3 +1,4 @@
+import { examplesOf } from '../lib/segments'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { publicBase } from '../lib/env'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -154,7 +155,7 @@ function QuoteEditor({
   onOpenOrder: () => void
   onPreview: (token: string) => void
 }) {
-  const { current, hasPaidPlan, access } = useAuth()
+  const { current, hasPaidPlan, access, segment } = useAuth()
   const navigate = useNavigate()
   const canEdit = access('quotes') === 'edit'
   const [saved, setSaved] = useState<Quote | null>(quote)
@@ -289,7 +290,7 @@ function QuoteEditor({
           {!clients.length && <p className="-mt-2 text-xs text-slate-500">Cadastre um cliente primeiro em Clientes.</p>}
 
           <Field label="Título *">
-            <Input placeholder="Ex.: Instalação elétrica do escritório" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} disabled={locked} />
+            <Input placeholder={`Ex.: ${examplesOf(segment).quote}`} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} disabled={locked} />
           </Field>
 
           <div>
@@ -298,7 +299,7 @@ function QuoteEditor({
               {lines.map((l, i) => (
                 <div key={i} className="rounded-lg border border-slate-200 p-3">
                   <div className="flex gap-2">
-                    <Input placeholder="Descrição do item ou serviço" value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} disabled={locked} />
+                    <Input placeholder={`Ex.: ${examplesOf(segment).material}`} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} disabled={locked} />
                     {!locked && lines.length > 1 && (
                       <button type="button" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Remover item">
                         <X size={18} />

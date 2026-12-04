@@ -1,3 +1,4 @@
+import { examplesOf } from '../lib/segments'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, Camera, History, ImagePlus, Package, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Sparkles, Trash2, Truck, Upload, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -313,7 +314,7 @@ function ProductEditor({ product, preset, categories, readOnly, onClose }: {
               {image && <button type="button" onClick={() => setImage(null)} className="inline-flex items-center gap-1 self-start text-xs text-red-600 hover:underline"><X size={12} /> Remover imagem</button>}
             </div>
           </div>
-          <Field label="Nome do produto *"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ex.: Camiseta básica algodão" /></Field>
+          <Field label="Nome do produto *"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={`Ex.: ${examplesOf(segment).product}`} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Código de barras (EAN)">
               <div className="flex gap-1">

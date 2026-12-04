@@ -42,6 +42,19 @@ export interface Segment {
   assets?: AssetDef[]
   /** Ramos adicionais ativos nesta empresa. */
   extras?: SegmentId[]
+  /** Exemplos usados nos campos (título da OS, materiais, orçamento…), de acordo com o ramo. */
+  examples?: Examples
+}
+
+export interface Examples {
+  service: string
+  material: string
+  materials: string
+  quote: string
+  contract: string
+  product: string
+  closing: string
+  company: string
 }
 
 export type SegmentId = 'geral' | 'oficina' | 'eletrica' | 'hidraulica' | 'refrigeracao' | 'internet' | 'assistencia' | 'salao' | 'construcao'
@@ -52,6 +65,7 @@ const join = (...p: (string | undefined)[]) => p.filter((x) => x && x.trim()).jo
 export const SEGMENTS: Record<SegmentId, Segment> = {
   geral: {
     id: 'geral',
+    examples: { service: 'Manutenção preventiva do equipamento', material: 'Peça de reposição', materials: '2 peças de reposição, 1 kit de fixação…', quote: 'Serviço de manutenção', contract: 'Manutenção mensal', product: 'Kit de manutenção', closing: 'Serviço realizado, garantia, recomendações…', company: 'Silva Serviços' },
     label: 'Serviços em geral',
     description: 'Prestadores de serviço de qualquer área',
     orderLabel: 'Ordem de serviço',
@@ -62,6 +76,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   oficina: {
     id: 'oficina',
+    examples: { service: 'Troca de pastilhas e disco de freio', material: 'Pastilha de freio dianteira', materials: '4 L de óleo 5W30, filtro de óleo, filtro de ar…', quote: 'Revisão completa dos 40.000 km', contract: 'Revisão programada da frota', product: 'Óleo 5W30 sintético 1 L', closing: 'Serviço executado, km da próxima troca, garantia…', company: 'Auto Center Silva' },
     label: 'Oficina mecânica / auto center',
     description: 'Veículos do cliente, KM, combustível e reclamação',
     orderLabel: 'Ordem de serviço',
@@ -93,6 +108,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   eletrica: {
     id: 'eletrica',
+    examples: { service: 'Troca do quadro de disjuntores', material: 'Disjuntor 20A', materials: '3 disjuntores 20A, 10 m de cabo 2,5 mm…', quote: 'Instalação elétrica do escritório', contract: 'Manutenção elétrica mensal', product: 'Disjuntor bipolar 40A', closing: 'Serviço realizado, garantia, recomendações…', company: 'Elétrica Silva' },
     label: 'Elétrica',
     description: 'Imóvel do cliente, padrão de entrada, tensão e carga',
     orderLabel: 'Ordem de serviço',
@@ -122,6 +138,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   hidraulica: {
     id: 'hidraulica',
+    examples: { service: 'Conserto de vazamento na cozinha', material: 'Registro de gaveta 3/4', materials: '1 registro 3/4, 2 m de tubo PVC 25 mm, fita veda-rosca…', quote: 'Troca da tubulação do banheiro', contract: 'Manutenção hidráulica mensal', product: 'Tubo PVC soldável 25 mm', closing: 'Vazamento sanado, teste de pressão, garantia…', company: 'Hidráulica Silva' },
     label: 'Hidráulica / encanador',
     description: 'Imóvel, tubulação, local e tipo do problema',
     orderLabel: 'Ordem de serviço',
@@ -148,6 +165,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   refrigeracao: {
     id: 'refrigeracao',
+    examples: { service: 'Limpeza e higienização do split 12.000 BTUs', material: 'Gás R410A (kg)', materials: '1 kg de gás R410A, 2 m de tubo de cobre, isolamento…', quote: 'Instalação de 2 splits 9.000 BTUs', contract: 'Contrato de PMOC mensal', product: 'Capacitor 35 µF', closing: 'Equipamento higienizado, pressão do gás, garantia…', company: 'Clima Silva Refrigeração' },
     label: 'Ar-condicionado / refrigeração',
     description: 'Equipamentos do cliente com BTUs, gás e nº de série',
     orderLabel: 'Ordem de serviço',
@@ -177,6 +195,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   internet: {
     id: 'internet',
+    examples: { service: 'Instalação de fibra óptica', material: 'Roteador Wi-Fi', materials: '1 ONU, 1 roteador, 30 m de cabo drop…', quote: 'Instalação de internet fibra 500 Mega', contract: 'Plano de internet 300 Mega', product: 'Roteador dual band', closing: 'Sinal medido, equipamento instalado, senha do Wi-Fi…', company: 'Silva Net' },
     label: 'Provedor de internet',
     description: 'Instalações com plano, PPPoE, ONU e CTO',
     orderLabel: 'Ordem de serviço',
@@ -205,6 +224,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   assistencia: {
     id: 'assistencia',
+    examples: { service: 'Troca de tela do celular', material: 'Tela frontal (display)', materials: '1 tela, 1 película, adesivo de vedação…', quote: 'Reparo de placa do notebook', contract: 'Manutenção de equipamentos da empresa', product: 'Bateria para celular', closing: 'Defeito, peça trocada, garantia de 90 dias…', company: 'Silva Assistência Técnica' },
     label: 'Assistência técnica (eletrônicos)',
     description: 'Aparelhos com IMEI/série, defeito e acessórios',
     orderLabel: 'Ordem de serviço',
@@ -232,6 +252,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   salao: {
     id: 'salao',
+    examples: { service: 'Corte e escova', material: 'Coloração (tubo)', materials: '1 tubo de coloração, 1 oxidante, máscara…', quote: 'Pacote noiva', contract: 'Plano mensal de escova', product: 'Shampoo profissional 1 L', closing: 'Procedimento realizado, cuidados em casa…', company: 'Studio Silva' },
     label: 'Salão de beleza / estética',
     description: 'Atendimentos com serviço e profissional',
     orderLabel: 'Atendimento',
@@ -245,6 +266,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   construcao: {
     id: 'construcao',
+    examples: { service: 'Reboco da parede da sala', material: 'Saco de cimento 50 kg', materials: '10 sacos de cimento, 2 m³ de areia, 500 tijolos…', quote: 'Reforma completa do banheiro', contract: 'Obra por etapas', product: 'Argamassa AC-II 20 kg', closing: 'Etapa concluída, materiais usados, próxima etapa…', company: 'Construtora Silva' },
     label: 'Construção / reformas',
     description: 'Obras do cliente com área, etapa e responsável',
     orderLabel: 'Ordem de serviço',
@@ -272,6 +294,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   loja_roupas: {
     id: 'loja_roupas',
+    examples: { service: 'Ajuste de barra da calça', material: 'Linha de costura', materials: '1 zíper, linha, botões…', quote: 'Uniformes da empresa', contract: 'Fornecimento mensal de uniformes', product: 'Camiseta básica algodão', closing: 'Peça ajustada, retirada, troca em 7 dias…', company: 'Moda Silva' },
     label: 'Loja de roupas e calçados',
     description: 'Estoque por tamanho e cor, código de barras e fotos',
     orderLabel: 'Pedido',
@@ -291,6 +314,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   loja_brinquedos: {
     id: 'loja_brinquedos',
+    examples: { service: 'Montagem de brinquedo', material: 'Pilhas AA (par)', materials: '4 pilhas AA, embalagem para presente…', quote: 'Kit de brinquedos para evento', contract: 'Fornecimento mensal para escola', product: 'Boneca de pano', closing: 'Montado e testado, garantia do fabricante…', company: 'Brinquedos Silva' },
     label: 'Loja de brinquedos',
     description: 'Faixa etária, certificação Inmetro, pilhas e fotos',
     orderLabel: 'Pedido',
@@ -309,6 +333,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   loja_utilidades: {
     id: 'loja_utilidades',
+    examples: { service: 'Entrega e montagem', material: 'Parafusos e buchas', materials: 'Kit de parafusos, buchas…', quote: 'Kit cozinha completo', contract: 'Fornecimento mensal', product: 'Jogo de panelas antiaderente', closing: 'Entregue e montado, garantia…', company: 'Utilidades Silva' },
     label: 'Utilidades e utensílios',
     description: 'Casa, cozinha e presentes, com voltagem e medidas',
     orderLabel: 'Pedido',
@@ -327,6 +352,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   varejo: {
     id: 'varejo',
+    examples: { service: 'Entrega ao cliente', material: 'Embalagem', materials: 'Caixas, sacolas…', quote: 'Pedido para empresa', contract: 'Fornecimento mensal', product: 'Produto de exemplo', closing: 'Entregue, troca em 7 dias…', company: 'Comercial Silva' },
     label: 'Outro comércio / varejo',
     description: 'Qualquer loja com produtos, estoque e código de barras',
     orderLabel: 'Pedido',
@@ -378,4 +404,9 @@ export function composeSegment(primaryId: string | null | undefined, extraIds: s
     retail: base.retail,
     extras: extras.map((x) => x.id),
   }
+}
+
+/** Exemplos de preenchimento do ramo (cai no ramo geral se faltar). */
+export function examplesOf(seg: Pick<Segment, 'id' | 'examples'> | null | undefined): Examples {
+  return seg?.examples ?? SEGMENTS.geral.examples!
 }

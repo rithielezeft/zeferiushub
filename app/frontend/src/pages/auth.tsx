@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 import { authError } from '../lib/format'
 import { useAuth } from '../auth/AuthProvider'
 import { Alert, Button, Field, Input } from '../components/ui'
-import { SEGMENT_LIST, type SegmentId } from '../lib/segments'
+import { SEGMENTS, SEGMENT_LIST, examplesOf, type SegmentId } from '../lib/segments'
 
 function Shell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   const brand = useBrand()
@@ -195,7 +195,7 @@ export function Onboarding() {
       <form onSubmit={submit} className="flex flex-col gap-4">
         {error && <Alert>{error}</Alert>}
         <Field label="Nome do negócio">
-          <Input required placeholder="Ex.: Elétrica Silva" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input required placeholder={segment ? `Ex.: ${examplesOf(SEGMENTS[segment]).company}` : "Ex.: Elétrica Silva, Auto Center Silva"} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label="CPF ou CNPJ (opcional)">
           <Input inputMode="numeric" value={document} onChange={(e) => setDocument(e.target.value)} />

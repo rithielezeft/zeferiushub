@@ -10,6 +10,7 @@ import NfseSection from '../components/Nfse'
 import { ChargeModal, ChargesSection, useCanCharge, usePaymentProviders } from '../components/Charges'
 import { CloseOrderModal, ReceiptEditModal, ReceiptModal, orderTotals, type CostLine } from '../components/OrderClose'
 import { OrderView } from '../components/OrderView'
+import { examplesOf } from '../lib/segments'
 import { ActionMenu, Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from '../components/ui'
 
 type Status = keyof typeof ORDER_STATUS
@@ -412,7 +413,7 @@ export function OrderEditor({
           </Field>
         )}
         <Field label="Serviço *">
-          <Input placeholder="Ex.: Troca do quadro de disjuntores" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          <Input placeholder={`Ex.: ${examplesOf(segment).service}`} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
         </Field>
         <Field label="Descrição">
           <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
@@ -449,7 +450,7 @@ export function OrderEditor({
           </div>
         )}
         <Field label="Materiais utilizados">
-          <Textarea placeholder="Ex.: 3 disjuntores 20A, 10 m de cabo 2,5 mm…" value={form.materials} onChange={(e) => setForm({ ...form, materials: e.target.value })} />
+          <Textarea placeholder={`Ex.: ${examplesOf(segment).materials}`} value={form.materials} onChange={(e) => setForm({ ...form, materials: e.target.value })} />
         </Field>
 
         {saved?.signature && (

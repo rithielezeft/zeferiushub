@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { brl, fmtDate, fmtDateTime, num, whatsapp } from '../lib/format'
 import SignaturePad from './SignaturePad'
 import { receiptPdf } from '../lib/pdf'
+import { examplesOf } from '../lib/segments'
 import { saveFile } from '../lib/download'
 import { Alert, Button, Field, Input, Modal, Select, Textarea } from './ui'
 
@@ -115,7 +116,8 @@ export function orderTotals(o: { amount: number | null; costs?: CostLine[] | nul
 
 /** Fechar a OS: custos, valor do serviço, observações e assinatura opcional. */
 export function CloseOrderModal({ order, clientName, onClose }: { order: ClosableOrder; clientName?: string; onClose: (changed?: boolean, paid?: boolean) => void }) {
-  const { current, access } = useAuth()
+  const { current, access, segment } = useAuth()
+  const ex = examplesOf(segment)
   const [lines, setLines] = useState<{ description: string; kind: string; qty: string; cost: string; price: string; product_id?: string | null }[]>(
     (order.costs ?? []).length
       ? (order.costs ?? []).map((l) => ({ description: l.description, kind: l.kind, qty: String(l.qty), cost: String(l.cost), price: String(l.price), product_id: l.product_id ?? null }))
@@ -184,7 +186,7 @@ export function CloseOrderModal({ order, clientName, onClose }: { order: Closabl
             {lines.map((l, i) => (
               <div key={i} className="rounded-lg border border-slate-200 p-2">
                 <div className="flex gap-2">
-                  <Input placeholder={products.length ? 'Descrição ou produto do estoque' : 'Descrição (ex.: Disjuntor 20A)'} value={l.description} onChange={(e) => describe(i, e.target.value)} list={products.length ? 'os-stock-products' : undefined} />
+                  <Input placeholder={products.length ? 'Descrição ou produto do estoque' : `Descrição (ex.: ${ex.material})`} value={l.description} onChange={(e) => describe(i, e.target.value)} list={products.length ? 'os-stock-products' : undefined} />
                   {lines.length > 1 && (
                     <button type="button" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Remover linha"><X size={18} /></button>
                   )}
@@ -241,7 +243,7 @@ export function CloseOrderModal({ order, clientName, onClose }: { order: Closabl
           </div>
         )}
         <Field label="Observações do fechamento (aparecem no recibo)">
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Serviço realizado, garantia, recomendações…" />
+          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={ex.closing} />
         </Field>
 
         <label className="flex items-center gap-2 text-sm">
