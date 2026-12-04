@@ -75,6 +75,14 @@ BASE="$WEBSITES/zeferiushub"
 PUBLIC="$BASE/public"
 APPDIR="$BASE/app"
 ok "Pasta de sites: $WEBSITES  →  sistema em $BASE"
+# o pacote/clone não pode estar dentro da pasta que o instalador vai preencher (ele seria apagado no meio)
+case "$(realpath "$HERE")/" in
+  "$(realpath -m "$BASE")"/*)
+    erro "O instalador está dentro de $BASE ($HERE)."
+    erro "Baixe o repositório fora da pasta websites, por exemplo:"
+    erro "  git clone https://github.com/rithielezeft/zeferiushub.git ~/zeferiushub && cd ~/zeferiushub && sudo bash instalar.sh"
+    exit 1 ;;
+esac
 
 # 2) servidor web
 WEB=""
