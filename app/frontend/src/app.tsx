@@ -1,0 +1,172 @@
+import { StrictMode, useEffect, type ReactNode } from 'react'
+import { supabase } from './lib/supabase'
+import { applyPlatform } from './lib/env'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { AuthProvider, useAuth } from './auth/AuthProvider'
+import type { Role } from './lib/supabase'
+import Layout from './components/Layout'
+import { Empty, Spinner } from './components/ui'
+import { Login, Onboarding, SetPassword, Signup } from './pages/auth'
+import Dashboard from './pages/Dashboard'
+import Clients from './pages/Clients'
+import Team from './pages/Team'
+import Admin from './pages/Admin'
+import Quotes from './pages/Quotes'
+import PublicQuote from './pages/PublicQuote'
+import PublicCharge from './pages/PublicCharge'
+import Orders from './pages/Orders'
+import Agenda from './pages/Agenda'
+import Finance from './pages/Finance'
+import { Company, Profile } from './pages/Settings'
+import Plans from './pages/Plans'
+import Contracts from './pages/Contracts'
+import { RequireModule, RequirePerm, Upsell } from './components/Access'
+import { ClientsHub, CompanyHub } from './pages/hubs'
+import ClientDetail from './pages/ClientDetail'
+import OrdersDashboard from './pages/OrdersDashboard'
+import Reports from './pages/Reports'
+import OrderTypes from './pages/OrderTypes'
+import Integrations from './pages/Integrations'
+import Receivables from './pages/Receivables'
+import ServicePlans from './pages/ServicePlans'
+import Stock from './pages/Stock'
+import Pos from './pages/Pos'
+import ApiAccess from './pages/ApiAccess'
+import Technician from './pages/Technician'
+import Portal from './pages/Portal'
+import Tickets from './pages/Tickets'
+import Goals from './pages/Goals'
+import Purchases from './pages/Purchases'
+import Audit from './pages/Audit'
+import Help from './pages/Help'
+import { MfaChallenge, useNeedsMfa } from './components/TwoFactor'
+
+function PublicOnly({ children }: { children: ReactNode }) {
+  const { session, loading } = useAuth()
+  if (loading) return <Spinner />
+  return session ? <Navigate to="/" replace /> : <>{children}</>
+}
+
+/** Exige login + empresa ativa. */
+function Protected({ children }: { children: ReactNode }) {
+  const { session, loading, memberships, current, isPlatformAdmin, signOut } = useAuth()
+  const mfa = useNeedsMfa(session?.access_token)
+  if (loading) return <Spinner />
+  if (!session) return <Navigate to="/login" replace />
+  if (mfa.need) return <MfaChallenge onDone={mfa.recheck} onSignOut={signOut} />
+  if (memberships.length === 0) return <Onboarding />
+  if (current && current.tenant.plan === 'gratis' && current.tenant.status === 'suspended' && !isPlatformAdmin)
+    return <Plans blocked />
+  if (current && ['suspended', 'cancelled'].includes(current.tenant.status) && !isPlatformAdmin)
+    return (
+      <div className="mx-auto max-w-md p-6">
+        <Empty
+          title="Acesso suspenso"
+          text="A assinatura desta empresa está suspensa ou cancelada. Entre em contato com o suporte para reativar."
+          action={<button onClick={signOut} className="text-sm text-brand-600">Sair</button>}
+        />
+      </div>
+    )
+  return <>{children}</>
+}
+
+function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
+  const { can } = useAuth()
+  return can(...roles) ? <>{children}</> : <Navigate to="/" replace />
+}
+
+/** Mantém links antigos funcionando (inclui ?novo=1). */
+function Moved({ to }: { to: string }) {
+  const { search } = useLocation()
+  return <Navigate to={`${to}${search}`} replace />
+}
+
+function RequirePaid({ title, children }: { title: string; children: ReactNode }) {
+  const { isFree } = useAuth()
+  return isFree ? <Upsell title={title} /> : <>{children}</>
+}
+
+function RequirePlatformAdmin({ children }: { children: ReactNode }) {
+  const { isPlatformAdmin } = useAuth()
+  return isPlatformAdmin ? <>{children}</> : <Navigate to="/" replace />
+}
+
+export function mount() {
+  createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <AuthProvider>
+        <EnvironmentSync />
+        <Routes>
+          <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+          <Route path="/cadastro" element={<PublicOnly><Signup /></PublicOnly>} />
+          <Route path="/definir-senha" element={<SetPassword />} />
+          <Route path="/orcamento/:token" element={<PublicQuote />} />
+          <Route path="/pagar/:token" element={<PublicCharge />} />
+          <Route path="/portal/:token" element={<Portal />} />
+
+          <Route element={<Protected><Layout /></Protected>}>
+            <Route index element={<Dashboard />} />
+            <Route path="clientes" element={<ClientsHub />} />
+            <Route path="clientes/lista" element={<RequireModule module="clients"><Clients /></RequireModule>} />
+            <Route path="clientes/novo" element={<RequireModule module="clients"><Clients startNew /></RequireModule>} />
+            <Route path="clientes/c/:id" element={<RequireModule module="clients"><ClientDetail /></RequireModule>} />
+            <Route path="clientes/ordens" element={<RequireModule module="orders"><Orders /></RequireModule>} />
+            <Route path="clientes/orcamentos" element={<RequireModule module="quotes"><Quotes /></RequireModule>} />
+            <Route path="clientes/dashboard" element={<RequireModule module="orders"><OrdersDashboard /></RequireModule>} />
+            <Route path="clientes/relatorios" element={<RequirePerm perm="reports"><Reports /></RequirePerm>} />
+            <Route path="tecnico" element={<RequireModule module="orders"><Technician /></RequireModule>} />
+            <Route path="clientes/chamados" element={<RequireModule module="orders"><Tickets /></RequireModule>} />
+            <Route path="agenda" element={<RequireModule module="agenda"><Agenda /></RequireModule>} />
+            <Route path="financeiro" element={<RequireModule module="finance"><Finance /></RequireModule>} />
+            <Route path="empresa" element={<CompanyHub />} />
+            <Route path="empresa/dados" element={<RequirePerm perm="company"><Company /></RequirePerm>} />
+            <Route path="empresa/contratos" element={<RequireModule module="contracts"><Contracts /></RequireModule>} />
+            <Route path="empresa/planos" element={<Plans />} />
+            <Route path="empresa/equipe" element={<RequireRole roles={['owner', 'admin']}><RequirePaid title="Equipe e permissões"><Team /></RequirePaid></RequireRole>} />
+            <Route path="empresa/integracoes" element={<RequireRole roles={['owner', 'admin']}><Integrations /></RequireRole>} />
+            <Route path="empresa/api" element={<RequireRole roles={['owner', 'admin']}><ApiAccess /></RequireRole>} />
+            <Route path="empresa/tipos" element={<RequirePerm perm="order_types" min="edit"><OrderTypes /></RequirePerm>} />
+            <Route path="empresa/recebimentos" element={<RequireModule module="finance"><Receivables /></RequireModule>} />
+            <Route path="vendas" element={<RequireModule module="sales"><Pos /></RequireModule>} />
+            <Route path="estoque/compras" element={<RequireModule module="stock"><Purchases /></RequireModule>} />
+            <Route path="metas" element={<Goals />} />
+            <Route path="estoque" element={<RequireModule module="stock"><Stock /></RequireModule>} />
+            <Route path="empresa/planos-clientes" element={<RequireModule module="contracts"><ServicePlans /></RequireModule>} />
+            <Route path="ordens" element={<Moved to="/clientes/ordens" />} />
+            <Route path="orcamentos" element={<Moved to="/clientes/orcamentos" />} />
+            <Route path="contratos" element={<Moved to="/empresa/contratos" />} />
+            <Route path="planos" element={<Moved to="/empresa/planos" />} />
+            <Route path="equipe" element={<Moved to="/empresa/equipe" />} />
+            <Route path="perfil" element={<Profile />} />
+            <Route path="ajuda" element={<Help />} />
+            <Route path="empresa/auditoria" element={<RequireRole roles={['owner', 'admin']}><Audit /></RequireRole>} />
+            <Route path="admin" element={<RequirePlatformAdmin><Admin /></RequirePlatformAdmin>} />
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
+  </StrictMode>,
+  )
+}
+
+/** Nome, logo e endereço da API deste ambiente (Admin → Ambiente). O admin registra o domínio atual. */
+function EnvironmentSync() {
+  const { isPlatformAdmin } = useAuth()
+  useEffect(() => {
+    supabase.rpc('get_platform_environment').then(({ data }) => applyPlatform(data as Parameters<typeof applyPlatform>[0]))
+  }, [])
+  useEffect(() => {
+    const o = window.location.origin
+    if (isPlatformAdmin && (/^https:\/\//.test(o) || /^http:\/\/(localhost|127\.0\.0\.1)/.test(o))) supabase.rpc('register_app_url', { p_url: o }).then(() => undefined)
+  }, [isPlatformAdmin])
+  return null
+}
+
+// App instalável (PWA): só no site publicado, nunca na visualização/desenvolvimento
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext && window.top === window.self) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => undefined) })
+}

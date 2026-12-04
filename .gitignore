@@ -1,0 +1,10 @@
+# segredos nunca vão para o repositório
+.env
+.env.*
+!.env.example
+# dependências e builds locais
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+app/frontend/dist/

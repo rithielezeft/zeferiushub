@@ -1,0 +1,123 @@
+export const brl = (v: number) =>
+  v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+export const ROLE_LABEL = { owner: 'Dono', admin: 'Administrador', member: 'Colaborador' } as const
+
+export const PLAN_LABEL = {
+  gratis: 'Grátis',
+  inicial: 'Inicial',
+  profissional: 'Profissional',
+  negocios: 'Negócios',
+  empresarial: 'Empresarial',
+} as const
+
+export const STATUS_LABEL = {
+  trial: 'Teste',
+  active: 'Ativa',
+  suspended: 'Suspensa',
+  cancelled: 'Cancelada',
+} as const
+
+export const QUOTE_STATUS = {
+  draft: { label: 'Rascunho', tone: 'slate' },
+  sent: { label: 'Aguardando cliente', tone: 'blue' },
+  approved: { label: 'Aprovado', tone: 'green' },
+  rejected: { label: 'Recusado', tone: 'red' },
+  expired: { label: 'Vencido', tone: 'amber' },
+} as const
+
+export const ORDER_STATUS = {
+  open: { label: 'Aberta', tone: 'slate' },
+  scheduled: { label: 'Agendada', tone: 'blue' },
+  in_progress: { label: 'Em andamento', tone: 'amber' },
+  done: { label: 'Concluída', tone: 'green' },
+  cancelled: { label: 'Cancelada', tone: 'red' },
+} as const
+
+/** Data local (YYYY-MM-DD), sem converter para UTC. */
+export function localDate(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+/** Valor para <input type="datetime-local"> a partir de ISO. */
+export function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${localDate(d)}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+export const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null)
+
+/** "2026-12-03" → "03/12/2026" (sem fuso). */
+export const fmtDate = (d: string | null | undefined) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '')
+
+export const fmtDateTime = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
+
+export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+export const num = (v: unknown) => {
+  const s = String(v ?? '').trim()
+  const n = typeof v === 'number' ? v : parseFloat(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s)
+  return Number.isFinite(n) ? n : 0
+}
+
+/** Link do WhatsApp para um telefone brasileiro (ou só texto, se não houver telefone). */
+export function whatsapp(phone: string | null | undefined, text?: string) {
+  const d = (phone ?? '').replace(/\D/g, '')
+  const to = d ? (d.length <= 11 ? `55${d}` : d) : ''
+  const q = text ? `?text=${encodeURIComponent(text)}` : ''
+  return `https://wa.me/${to}${q}`
+}
+
+export const MODULE_LABEL = {
+  clients: 'Clientes',
+  quotes: 'Orçamentos',
+  orders: 'Ordens de serviço',
+  contracts: 'Contratos',
+  agenda: 'Agenda',
+  finance: 'Financeiro',
+  stock: 'Estoque',
+  sales: 'Frente de caixa',
+} as const
+
+/** Itens e configurações liberáveis por permissão (pessoa ou setor). */
+export const ITEM_PERMS = [
+  { key: 'kpis', label: 'Valores da Central', hint: 'Recebido no mês, aprovados no mês e total de clientes', levels: ['none', 'view'] },
+  { key: 'reports', label: 'Relatórios', hint: 'Faturamento, serviços e clientes', levels: ['none', 'view'] },
+] as const
+export const SETTING_PERMS = [
+  { key: 'company', label: 'Dados da empresa', hint: 'Nome, CNPJ, contato, logo e ramo', levels: ['none', 'view', 'edit'] },
+  { key: 'order_types', label: 'Tipos de atendimento', hint: 'Tipos de atendimento e de serviço', levels: ['none', 'edit'] },
+  { key: 'contract_templates', label: 'Modelos de contrato', hint: 'Criar e editar os modelos fixos', levels: ['none', 'edit'] },
+] as const
+
+export const CONTRACT_STATUS = {
+  draft: { label: 'Rascunho', tone: 'slate' },
+  active: { label: 'Ativo', tone: 'green' },
+  suspended: { label: 'Suspenso', tone: 'amber' },
+  ended: { label: 'Encerrado', tone: 'slate' },
+  cancelled: { label: 'Cancelado', tone: 'red' },
+} as const
+
+export const BILLING_CYCLE = { one_time: 'Pagamento único', monthly: 'Mensal', quarterly: 'Trimestral', yearly: 'Anual' } as const
+
+/** Dias inteiros (arredondando para cima) até uma data. */
+export const daysUntil = (iso: string | null | undefined) =>
+  iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000)) : 0
+
+/** Primeira letra maiúscula (sem capitalizar "de"). */
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** Converte mensagens comuns do Supabase Auth para português. */
+export function authError(message: string): string {
+  const m = message.toLowerCase()
+  if (m.includes('invalid login')) return 'E-mail ou senha incorretos.'
+  if (m.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar.'
+  if (m.includes('already registered')) return 'Este e-mail já está cadastrado.'
+  if (m.includes('password should be')) return 'A senha precisa ter pelo menos 6 caracteres.'
+  if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns minutos.'
+  return message
+}

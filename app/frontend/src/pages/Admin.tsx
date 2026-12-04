@@ -1,0 +1,185 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Clock, Search, Shield, Sparkles } from 'lucide-react'
+import { api } from '../lib/api'
+import { supabase, type Plan, type TenantStatus } from '../lib/supabase'
+import { PLAN_LABEL, STATUS_LABEL, brl, daysUntil, fmtDate } from '../lib/format'
+import { freeDeadlines } from './Plans'
+import { PlatformBilling } from '../components/PlatformBilling'
+import { EnvironmentSettings } from '../components/EnvironmentSettings'
+import { Alert, Badge, Button, Card, Input, PageHeader, Select, Spinner } from '../components/ui'
+
+interface Stats { tenants: number; tenants_active: number; tenants_trial: number; tenants_free: number; users: number; requests_pending: number }
+interface TenantRow {
+  id: string
+  name: string
+  document: string | null
+  plan: Plan
+  status: TenantStatus
+  trial_ends_at: string | null
+  protected: boolean
+  created_at: string
+  members_count: number
+}
+interface RequestRow { id: string; tenant_id: string; plan: Plan; created_at: string; status: string; cycle?: string; amount?: number | null; charge_id?: string | null }
+
+const statusTone = { trial: 'amber', active: 'green', suspended: 'red', cancelled: 'slate' } as const
+
+export default function Admin() {
+  const [stats, setStats] = useState<Stats | null>(null)
+  const [rows, setRows] = useState<TenantRow[] | null>(null)
+  const [requests, setRequests] = useState<RequestRow[]>([])
+  const [q, setQ] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const [s, t, r] = await Promise.all([
+        api<Stats>('/api/admin/stats'),
+        api<TenantRow[]>(`/api/admin/tenants${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`),
+        supabase.from('plan_requests').select('id, tenant_id, plan, created_at, status, cycle, amount, charge_id').eq('status', 'pending').order('created_at', { ascending: false }).limit(50),
+      ])
+      setStats(s)
+      setRows(t)
+      setRequests((r.data as RequestRow[]) ?? [])
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }, [q])
+
+  useEffect(() => {
+    const t = setTimeout(load, 300)
+    return () => clearTimeout(t)
+  }, [load])
+
+  async function patch(id: string, values: { plan?: Plan; status?: TenantStatus; protected?: boolean; extend_days?: number }) {
+    setError('')
+    try {
+      const updated = await api<TenantRow>(`/api/admin/tenants/${id}`, { method: 'PATCH', body: JSON.stringify(values) })
+      setRows((r) => r?.map((x) => (x.id === id ? { ...x, ...updated, members_count: x.members_count } : x)) ?? null)
+      return true
+    } catch (err) {
+      setError((err as Error).message)
+      return false
+    }
+  }
+
+  async function activate(req: RequestRow) {
+    setError('')
+    const { error } = await supabase.rpc('admin_activate_plan_request', { p_request: req.id })
+    if (error) return setError(error.message)
+    setNotice(`Plano ${PLAN_LABEL[req.plan]} ativado por ${req.cycle === 'yearly' ? '1 ano' : '1 mês'}.`)
+    load()
+  }
+
+  async function dismiss(req: RequestRow) {
+    await supabase.from('plan_requests').update({ status: 'dismissed' }).eq('id', req.id)
+    load()
+  }
+
+  const tenantName = (id: string) => rows?.find((t) => t.id === id)?.name ?? '—'
+
+  return (
+    <>
+      <PageHeader title="Admin da plataforma" subtitle="Empresas, planos, pedidos e período grátis" />
+      {error && <div className="mb-4"><Alert>{error}</Alert></div>}
+      {notice && <div className="mb-4"><Alert kind="success">{notice}</Alert></div>}
+
+      <div className="mb-4"><EnvironmentSettings /></div>
+      <PlatformBilling />
+
+      {stats && (
+        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+          {[
+            ['Empresas', stats.tenants],
+            ['Com plano ativo', stats.tenants_active],
+            ['No grátis', stats.tenants_free],
+            ['Usuários', stats.users],
+            ['Pedidos de plano', stats.requests_pending],
+          ].map(([label, value]) => (
+            <Card key={label} className="p-4">
+              <p className="text-2xl font-semibold">{value}</p>
+              <p className="text-sm text-slate-500">{label}</p>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {requests.length > 0 && (
+        <Card className="mb-5 p-4">
+          <p className="mb-3 flex items-center gap-2 font-medium"><Sparkles size={18} className="text-brand-600" /> Pedidos de plano</p>
+          <div className="flex flex-col divide-y divide-slate-100">
+            {requests.map((r) => (
+              <div key={r.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-medium">{tenantName(r.tenant_id)}</p>
+                  <p className="text-sm text-slate-500">
+                    Quer o plano <b>{PLAN_LABEL[r.plan]}</b> {r.cycle === 'yearly' ? 'anual' : 'mensal'}{r.amount ? ` · ${brl(Number(r.amount))}` : ''} · {fmtDate(r.created_at)}
+                    {r.charge_id ? ' · pagamento gerado, aguardando' : ''}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="ghost" onClick={() => dismiss(r)}>Descartar</Button>
+                  <Button onClick={() => activate(r)}>Ativar plano</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <div className="relative mb-4">
+        <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <Input placeholder="Buscar empresa" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" />
+      </div>
+
+      {!rows ? (
+        <Spinner />
+      ) : (
+        <div className="flex flex-col gap-2">
+          {rows.map((t) => {
+            const free = t.plan === 'gratis'
+            const d = freeDeadlines(t.trial_ends_at)
+            return (
+              <Card key={t.id} className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="truncate font-medium">{t.name}</p>
+                    <Badge tone={statusTone[t.status]}>{STATUS_LABEL[t.status]}</Badge>
+                    {t.protected && <Badge tone="blue"><Shield size={11} className="mr-1 inline" />Protegida</Badge>}
+                  </div>
+                  <p className="text-sm text-slate-500">{t.members_count} usuário(s) · desde {fmtDate(t.created_at)}</p>
+                  {free && !t.protected && (
+                    <p className="mt-1 flex items-center gap-1 text-xs text-amber-700">
+                      <Clock size={12} />
+                      {t.status === 'suspended'
+                        ? `Bloqueada · exclusão em ${fmtDate(d.del)} (${daysUntil(d.del)} dia(s))`
+                        : `Bloqueio em ${fmtDate(d.block)} · exclusão em ${fmtDate(d.del)}`}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-col gap-2 md:w-96">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Select value={t.plan} onChange={(e) => patch(t.id, { plan: e.target.value as Plan, ...(e.target.value !== 'gratis' && t.status !== 'active' ? { status: 'active' as TenantStatus } : {}) })} aria-label="Plano">
+                      {Object.entries(PLAN_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </Select>
+                    <Select value={t.status} onChange={(e) => patch(t.id, { status: e.target.value as TenantStatus })} aria-label="Status">
+                      {Object.entries(STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </Select>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    {free && <button onClick={() => patch(t.id, { extend_days: 7, status: 'trial' })} className="rounded-full bg-slate-100 px-3 py-1.5 font-medium hover:bg-slate-200">+7 dias de teste</button>}
+                    <button onClick={() => patch(t.id, { protected: !t.protected })} className="rounded-full bg-slate-100 px-3 py-1.5 font-medium hover:bg-slate-200">
+                      {t.protected ? 'Remover proteção' : 'Proteger contra exclusão'}
+                    </button>
+                  </div>
+                </div>
+              </Card>
+            )
+          })}
+          {rows.length === 0 && <p className="py-8 text-center text-sm text-slate-500">Nenhuma empresa encontrada.</p>}
+        </div>
+      )}
+    </>
+  )
+}

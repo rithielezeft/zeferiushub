@@ -1,0 +1,214 @@
+"""Tarefas em segundo plano do backend.
+
+- WhatsApp: lê whatsapp_outbox e envia pela Cloud API da Meta com o token da própria empresa.
+- Webhooks: lê webhook_deliveries e entrega nas URLs cadastradas, assinando com HMAC-SHA256.
+
+Os tokens e segredos só são lidos aqui (secret key do Supabase), nunca vão para o navegador.
+"""
+import asyncio
+import hashlib
+import hmac
+import ipaddress
+import socket
+import json
+import logging
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+
+from . import supabase_admin as sb
+
+log = logging.getLogger("zeferius.workers")
+GRAPH = "https://graph.facebook.com/v23.0"
+router = APIRouter(tags=["webhooks"])
+
+_http: httpx.AsyncClient | None = None
+
+
+def http() -> httpx.AsyncClient:
+    global _http
+    if _http is None:
+        _http = httpx.AsyncClient(timeout=15, follow_redirects=False)
+    return _http
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+# ------------------------------------------------------------------ WhatsApp
+def wa_body(row: dict[str, Any], language: str) -> dict[str, Any]:
+    if row.get("template"):
+        params = [{"type": "text", "text": str(p)[:1000]} for p in (row.get("params") or [])]
+        tpl: dict[str, Any] = {"name": row["template"], "language": {"code": language or "pt_BR"}}
+        if params and row["template"] != "hello_world":
+            tpl["components"] = [{"type": "body", "parameters": params}]
+        return {"messaging_product": "whatsapp", "to": row["to_phone"], "type": "template", "template": tpl}
+    return {"messaging_product": "whatsapp", "to": row["to_phone"], "type": "text",
+            "text": {"preview_url": True, "body": row.get("text_body") or ""}}
+
+
+async def _wa_batch() -> int:
+    rows = await sb.select("whatsapp_outbox", {"select": "*", "status": "eq.queued", "order": "created_at.asc", "limit": "25"})
+    sent = 0
+    creds: dict[str, dict | None] = {}
+    for row in rows:
+        claimed = await sb.update("whatsapp_outbox", {"id": f"eq.{row['id']}", "status": "eq.queued"},
+                                  {"status": "sending", "attempts": row["attempts"] + 1})
+        if not claimed:
+            continue
+        tid = row["tenant_id"]
+        if tid not in creds:
+            r = await sb.select("tenant_integrations", {"select": "api_key,settings,enabled",
+                                                        "tenant_id": f"eq.{tid}", "provider": "eq.whatsapp"})
+            creds[tid] = r[0] if r and r[0]["enabled"] and r[0]["api_key"] else None
+        c = creds[tid]
+        if not c:
+            await sb.update("whatsapp_outbox", {"id": f"eq.{row['id']}"}, {"status": "skipped", "error": "WhatsApp desconectado"})
+            continue
+        st = c.get("settings") or {}
+        try:
+            resp = await http().post(f"{GRAPH}/{st.get('phone_number_id')}/messages",
+                                     headers={"Authorization": f"Bearer {c['api_key']}"}, json=wa_body(row, st.get("language")))
+            data = resp.json() if resp.content else {}
+        except (httpx.HTTPError, ValueError) as exc:
+            retry = row["attempts"] + 1 < 3
+            await sb.update("whatsapp_outbox", {"id": f"eq.{row['id']}"},
+                            {"status": "queued" if retry else "failed", "error": f"Falha de rede: {exc.__class__.__name__}"})
+            continue
+        if resp.is_success:
+            mid = ((data.get("messages") or [{}])[0]).get("id")
+            await sb.update("whatsapp_outbox", {"id": f"eq.{row['id']}"}, {"status": "sent", "provider_id": mid, "sent_at": _now(), "error": None})
+            sent += 1
+        else:
+            err = (data.get("error") or {})
+            msg = f"{err.get('code', resp.status_code)}: {err.get('message', resp.text[:200])}"
+            # 131047 = fora da janela de 24h (precisa de modelo aprovado); não adianta tentar de novo
+            retry = resp.status_code >= 500 and row["attempts"] + 1 < 3
+            await sb.update("whatsapp_outbox", {"id": f"eq.{row['id']}"}, {"status": "queued" if retry else "failed", "error": msg[:500]})
+    return sent
+
+
+@router.get("/api/webhooks/whatsapp/{tenant_id}")
+async def wa_verify(tenant_id: str, hub_mode: str = Query("", alias="hub.mode"),
+                    hub_verify_token: str = Query("", alias="hub.verify_token"),
+                    hub_challenge: str = Query("", alias="hub.challenge")):
+    """Verificação do webhook no painel da Meta (cole a URL e o token de verificação que aparecem em Integrações)."""
+    r = await sb.select("tenant_integrations", {"select": "webhook_secret", "tenant_id": f"eq.{tenant_id}", "provider": "eq.whatsapp"})
+    if hub_mode == "subscribe" and r and r[0]["webhook_secret"] and hmac.compare_digest(hub_verify_token, r[0]["webhook_secret"]):
+        return Response(hub_challenge, media_type="text/plain")
+    raise HTTPException(403, "Token de verificação inválido")
+
+
+@router.post("/api/webhooks/whatsapp/{tenant_id}")
+async def wa_status(tenant_id: str, request: Request):
+    """Recebe da Meta o status das mensagens (entregue, lida, falhou)."""
+    raw = await request.body()
+    r = await sb.select("tenant_integrations", {"select": "app_secret", "tenant_id": f"eq.{tenant_id}", "provider": "eq.whatsapp"})
+    secret = r[0]["app_secret"] if r else None
+    if secret:
+        sig = request.headers.get("x-hub-signature-256", "")
+        good = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, good):
+            raise HTTPException(401, "Assinatura inválida")
+    try:
+        payload = json.loads(raw or b"{}")
+    except ValueError:
+        raise HTTPException(400, "JSON inválido")
+    order = {"sent": 1, "delivered": 2, "read": 3, "failed": 4}
+    for entry in payload.get("entry", []):
+        for ch in entry.get("changes", []):
+            for s in (ch.get("value") or {}).get("statuses", []):
+                st, mid = s.get("status"), s.get("id")
+                if st not in order or not mid:
+                    continue
+                values: dict[str, Any] = {"status": st}
+                if st == "failed":
+                    e = (s.get("errors") or [{}])[0]
+                    values["error"] = f"{e.get('code')}: {e.get('title') or e.get('message')}"[:500]
+                await sb.update("whatsapp_outbox", {"tenant_id": f"eq.{tenant_id}", "provider_id": f"eq.{mid}"}, values)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ webhooks
+async def _public_host(url: str) -> bool:
+    """Evita que um webhook aponte para a rede interna do servidor (SSRF)."""
+    host = urlparse(url).hostname or ""
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            return False
+    return bool(infos)
+
+
+def sign(secret: str, ts: str, body: bytes) -> str:
+    return hmac.new(secret.encode(), ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+
+
+async def _webhook_batch() -> int:
+    rows = await sb.select("webhook_deliveries", {"select": "*,endpoint:webhook_endpoints(url,secret,enabled,failures)",
+                                                  "status": "eq.queued", "next_at": f"lte.{_now()}", "order": "next_at.asc", "limit": "25"})
+    done = 0
+    for row in rows:
+        ep = row.get("endpoint")
+        claimed = await sb.update("webhook_deliveries", {"id": f"eq.{row['id']}", "status": "eq.queued"}, {"status": "sending"})
+        if not claimed:
+            continue
+        if not ep or not ep["enabled"]:
+            await sb.update("webhook_deliveries", {"id": f"eq.{row['id']}"}, {"status": "failed", "error": "Webhook desativado"})
+            continue
+        body = json.dumps({"id": row["id"], **row["payload"]}, ensure_ascii=False, default=str).encode()
+        ts = str(int(time.time()))
+        headers = {"Content-Type": "application/json", "User-Agent": "ZeferiusHub-Webhooks/1",
+                   "X-Zeferius-Event": row["event"], "X-Zeferius-Delivery": str(row["id"]),
+                   "X-Zeferius-Timestamp": ts, "X-Zeferius-Signature": "sha256=" + sign(ep["secret"], ts, body)}
+        attempts = row["attempts"] + 1
+        if not await _public_host(ep["url"]):
+            await sb.update("webhook_deliveries", {"id": f"eq.{row['id']}"}, {"status": "failed", "attempts": attempts, "error": "Endereço não é público"})
+            continue
+        try:
+            resp = await http().post(ep["url"], content=body, headers=headers)
+            code, ok, err = resp.status_code, resp.is_success, None if resp.is_success else resp.text[:300]
+        except httpx.HTTPError as exc:
+            code, ok, err = None, False, exc.__class__.__name__
+        if ok:
+            await sb.update("webhook_deliveries", {"id": f"eq.{row['id']}"}, {"status": "sent", "attempts": attempts, "response": code, "error": None})
+            await sb.update("webhook_endpoints", {"id": f"eq.{row['endpoint_id']}"}, {"failures": 0, "last_status": code, "last_at": _now()})
+            done += 1
+        else:
+            # novas tentativas: 1 min, 5 min, 30 min, 2 h, 12 h
+            delays = [1, 5, 30, 120, 720]
+            final = attempts > len(delays)
+            nxt = None if final else (datetime.now(timezone.utc) + timedelta(minutes=delays[attempts - 1])).isoformat()
+            await sb.update("webhook_deliveries", {"id": f"eq.{row['id']}"},
+                            {"status": "failed" if final else "queued", "attempts": attempts, "response": code, "error": err,
+                             **({"next_at": nxt} if nxt else {})})
+            fails = (ep.get("failures") or 0) + 1
+            # depois de 50 falhas seguidas o webhook é desligado (a empresa religa em Integrações)
+            await sb.update("webhook_endpoints", {"id": f"eq.{row['endpoint_id']}"},
+                            {"failures": fails, "last_status": code, "last_at": _now(), **({"enabled": False} if fails >= 50 else {})})
+    return done
+
+
+# ------------------------------------------------------------------ loop
+async def run_forever(stop: asyncio.Event) -> None:
+    while not stop.is_set():
+        try:
+            await _wa_batch()
+            await _webhook_batch()
+        except Exception:  # noqa: BLE001 — o loop não pode morrer por um erro isolado
+            log.exception("Erro no processamento em segundo plano")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=5)
+        except asyncio.TimeoutError:
+            pass
+    if _http is not None:
+        await _http.aclose()

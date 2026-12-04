@@ -1,0 +1,7 @@
+{
+  "appName": "Nome do sistema neste ambiente",
+  "supabaseUrl": "https://SEU-PROJETO.supabase.co",
+  "supabaseKey": "sb_publishable_...",
+  "apiUrl": "https://api.seudominio.com.br",
+  "publicUrl": "https://app.seudominio.com.br"
+}

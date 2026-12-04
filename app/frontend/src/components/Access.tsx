@@ -1,0 +1,59 @@
+import type { ReactNode } from 'react'
+import { Link, Navigate } from 'react-router-dom'
+import { Lock, Sparkles } from 'lucide-react'
+import { useAuth } from '../auth/AuthProvider'
+import type { ItemKey, Module } from '../lib/supabase'
+import { MODULE_LABEL, fmtDate } from '../lib/format'
+import { freeDeadlines } from '../pages/Plans'
+import { Card } from './ui'
+
+/** Mostra a página se o usuário tiver acesso; oferta de plano se o plano não incluir; volta à Central se não tiver permissão. */
+export function RequireModule({ module, children }: { module: Module; children: ReactNode }) {
+  const { access } = useAuth()
+  const a = access(module)
+  if (a === 'none') return <Navigate to="/" replace />
+  if (a === 'locked') return <Upsell title={MODULE_LABEL[module]} />
+  return <>{children}</>
+}
+
+export function Upsell({ title, text }: { title: string; text?: string }) {
+  return (
+    <Card className="mx-auto mt-6 flex max-w-md flex-col items-center gap-3 px-6 py-10 text-center">
+      <div className="rounded-full bg-amber-50 p-3 text-amber-600"><Lock size={24} /></div>
+      <p className="text-lg font-semibold">{title} está disponível nos planos pagos</p>
+      <p className="text-sm text-slate-500">{text ?? 'Contrate um plano para liberar este módulo e todos os recursos da plataforma.'}</p>
+      <Link to="/empresa/planos" className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700">
+        <Sparkles size={16} /> Ver planos
+      </Link>
+    </Card>
+  )
+}
+
+/** Faixa no topo para contas no plano grátis. */
+export function FreeBanner() {
+  const { isFree, current } = useAuth()
+  if (!isFree || !current) return null
+  const d = freeDeadlines(current.tenant.trial_ends_at)
+  const urgent = d.daysToBlock <= 1
+  return (
+    <div className={`flex flex-col gap-2 px-4 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between ${urgent ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}`}>
+      <p>
+        <b>Acesso limitado.</b> Para ter acesso total, contrate um plano.{' '}
+        {d.daysToBlock > 0
+          ? <>Sua conta será bloqueada em <b>{d.daysToBlock} dia{d.daysToBlock > 1 ? 's' : ''}</b> ({fmtDate(d.block)}) e excluída com todos os dados em {fmtDate(d.del)}.</>
+          : <>Sua conta será bloqueada hoje e excluída com todos os dados em {fmtDate(d.del)}.</>}
+      </p>
+      <Link to="/empresa/planos" className={`inline-flex shrink-0 items-center justify-center gap-1 rounded-lg px-3 py-1.5 font-medium ${urgent ? 'bg-white text-red-700' : 'bg-amber-900 text-white'}`}>
+        <Sparkles size={14} /> Ver planos
+      </Link>
+    </div>
+  )
+}
+
+/** Página liberada por um item/configuração (valores, relatórios, dados da empresa…). */
+export function RequirePerm({ perm: key, min = 'view', children }: { perm: ItemKey; min?: 'view' | 'edit'; children: ReactNode }) {
+  const { perm } = useAuth()
+  const l = perm(key)
+  if (l === 'none' || (min === 'edit' && l !== 'edit')) return <Navigate to="/" replace />
+  return <>{children}</>
+}

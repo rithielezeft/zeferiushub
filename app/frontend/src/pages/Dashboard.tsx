@@ -1,0 +1,205 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, Calendar, CheckCircle2, ClipboardList, DollarSign, Eye, EyeOff, FileText, Lock, Plus, Users } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { OnboardingChecklist } from '../components/OnboardingChecklist'
+import { useAuth } from '../auth/AuthProvider'
+import { useClientOptions } from '../lib/hooks'
+import { QUOTE_STATUS, brl, fmtTime, localDate } from '../lib/format'
+import { Alert, Badge, Card, PageHeader, Spinner } from '../components/ui'
+
+interface Summary {
+  quotes_pending: number
+  orders_active: number
+  overdue_receivables: number
+  appointments_today: number
+  kpis_allowed?: boolean
+  revenue_month: number | null
+  clients_total: number | null
+  quotes_approved_month: number | null
+}
+const SHOW_KEY = 'gestao.kpis.show'
+interface TodayItem { at: string; title: string; sub: string; to: string; kind: 'appt' | 'order' }
+interface PendingQuote { id: string; number: number; title: string; total: number; client_id: string; valid_until: string | null }
+
+export default function Dashboard() {
+  const { current, profile, access } = useAuth()
+  const ok = (m: Parameters<typeof access>[0]) => access(m) === 'view' || access(m) === 'edit'
+  const { clients } = useClientOptions()
+  const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients])
+  const [data, setData] = useState<Summary | null>(null)
+  const [today, setToday] = useState<TodayItem[]>([])
+  const [pending, setPending] = useState<PendingQuote[]>([])
+  const [error, setError] = useState('')
+  // valores ficam com "olho fechado" por padrão; quem tem permissão pode abrir
+  const [show, setShow] = useState(() => { try { return localStorage.getItem(SHOW_KEY) === '1' } catch { return false } })
+  const toggleShow = () => setShow((v) => { try { localStorage.setItem(SHOW_KEY, v ? '0' : '1') } catch { /* sem armazenamento */ } return !v })
+
+  useEffect(() => {
+    if (!current) return
+    const t = current.tenant.id
+    setData(null)
+    const start = new Date(); start.setHours(0, 0, 0, 0)
+    const end = new Date(start); end.setDate(end.getDate() + 1)
+    Promise.all([
+      supabase.rpc('operations_summary', { p_tenant: t }),
+      supabase.from('appointments').select('title, starts_at, client_id').eq('tenant_id', t).gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at'),
+      supabase.from('service_orders').select('number, title, scheduled_at, client_id, status').eq('tenant_id', t).gte('scheduled_at', start.toISOString()).lt('scheduled_at', end.toISOString()).order('scheduled_at'),
+      supabase.from('quotes').select('id, number, title, total, client_id, valid_until').eq('tenant_id', t).eq('status', 'sent').order('created_at', { ascending: false }).limit(5),
+    ]).then(([s, a, o, q]) => {
+      if (s.error) return setError('Não foi possível carregar a Central.')
+      setData(s.data as Summary)
+      const appts = ((a.data ?? []) as { title: string; starts_at: string; client_id: string | null }[]).map((x) => ({ at: x.starts_at, title: x.title, sub: x.client_id ?? '', to: '/agenda', kind: 'appt' as const }))
+      const orders = ((o.data ?? []) as { number: number; title: string; scheduled_at: string; client_id: string; status: string }[])
+        .filter((x) => !['done', 'cancelled'].includes(x.status))
+        .map((x) => ({ at: x.scheduled_at, title: `OS ${x.number} · ${x.title}`, sub: x.client_id, to: '/clientes/ordens', kind: 'order' as const }))
+      setToday([...appts, ...orders].sort((x, y) => x.at.localeCompare(y.at)))
+      setPending((q.data as PendingQuote[]) ?? [])
+    })
+  }, [current])
+
+  const hour = new Date().getHours()
+  const greet = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite'
+  const firstName = profile?.full_name?.split(' ')[0]
+
+  const cards = data
+    ? [
+        { label: 'Orçamentos aguardando aprovação', value: data.quotes_pending, icon: FileText, to: '/clientes/orcamentos', tone: 'text-brand-600 bg-brand-50', hide: !ok('quotes') },
+        { label: 'Serviços em andamento', value: data.orders_active, icon: ClipboardList, to: '/clientes/ordens', tone: 'text-violet-600 bg-violet-50', hide: !ok('orders') },
+        { label: 'Cobranças vencidas', value: data.overdue_receivables, icon: AlertTriangle, to: '/financeiro', tone: 'text-red-600 bg-red-50', hide: !ok('finance') },
+        { label: 'Compromissos hoje', value: data.appointments_today, icon: Calendar, to: '/agenda', tone: 'text-amber-600 bg-amber-50', hide: !ok('agenda') },
+      ].filter((c) => !c.hide)
+    : []
+
+  return (
+    <>
+      <PageHeader title={`${greet}${firstName ? `, ${firstName}` : ''}`} subtitle="Veja o que precisa da sua atenção hoje" />
+      <OnboardingChecklist />
+      {error && <Alert>{error}</Alert>}
+      {!data && !error && <Spinner />}
+
+      {data && (
+        <div className="flex flex-col gap-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {cards.map(({ label, value, icon: Icon, to, tone }) => (
+              <Link key={label} to={to}>
+                <Card className="h-full p-4 transition hover:border-brand-500">
+                  <div className={`mb-3 inline-flex rounded-lg p-2 ${tone}`}><Icon size={20} /></div>
+                  <p className="text-2xl font-semibold sm:text-3xl">{value}</p>
+                  <p className="text-xs text-slate-500 sm:text-sm">{label}</p>
+                </Card>
+              </Link>
+            ))}
+          </div>
+
+          <div className="grid gap-3 lg:grid-cols-2">
+            {ok('agenda') ? <Card className="p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="font-medium">Hoje</p>
+                <Link to="/agenda" className="text-sm text-brand-600 hover:underline">Ver agenda</Link>
+              </div>
+              {today.length === 0 ? (
+                <p className="py-4 text-center text-sm text-slate-500">Nenhum compromisso para hoje.</p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {today.map((t, i) => (
+                    <li key={i}>
+                      <Link to={t.to} className="flex gap-3 rounded-lg p-2 hover:bg-slate-50">
+                        <span className={`w-12 shrink-0 font-semibold ${t.kind === 'order' ? 'text-violet-700' : 'text-brand-700'}`}>{fmtTime(t.at)}</span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium">{t.title}</span>
+                          {t.sub && <span className="block truncate text-xs text-slate-500">{clientName.get(t.sub)}</span>}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card> : (
+              <Link to="/empresa/planos">
+                <Card className="flex h-full items-center gap-3 border-dashed p-4 text-sm text-slate-500 hover:border-brand-500">
+                  <Lock size={18} className="shrink-0 text-amber-600" /> Agenda e Financeiro fazem parte dos planos pagos. Toque para ver os planos.
+                </Card>
+              </Link>
+            )}
+
+            {ok('quotes') && <Card className="p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="font-medium">Aguardando o cliente</p>
+                <Link to="/clientes/orcamentos" className="text-sm text-brand-600 hover:underline">Ver todos</Link>
+              </div>
+              {pending.length === 0 ? (
+                <p className="py-4 text-center text-sm text-slate-500">Nenhum orçamento pendente.</p>
+              ) : (
+                <ul className="flex flex-col gap-1">
+                  {pending.map((q) => {
+                    const expired = !!q.valid_until && q.valid_until < localDate()
+                    return (
+                      <li key={q.id}>
+                        <Link to="/clientes/orcamentos" className="flex items-center justify-between gap-3 rounded-lg p-2 hover:bg-slate-50">
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium">Nº {q.number} · {q.title}</span>
+                            <span className="block truncate text-xs text-slate-500">{clientName.get(q.client_id)}</span>
+                          </span>
+                          <span className="flex shrink-0 flex-col items-end gap-0.5">
+                            <span className="text-sm font-semibold">{brl(Number(q.total))}</span>
+                            {expired && <Badge tone={QUOTE_STATUS.expired.tone}>{QUOTE_STATUS.expired.label}</Badge>}
+                          </span>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </Card>}
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-600">Resultados do mês</p>
+              {data.kpis_allowed ? (
+                <button type="button" onClick={toggleShow} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100" aria-label={show ? 'Ocultar valores' : 'Mostrar valores'} data-testid="kpi-eye">
+                  {show ? <EyeOff size={16} /> : <Eye size={16} />} {show ? 'Ocultar' : 'Mostrar'}
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-xs text-slate-400"><Lock size={13} /> Visível só para quem tem permissão</span>
+              )}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3" data-testid="kpis">
+              {[
+                { label: 'Recebido no mês', icon: DollarSign, tone: 'bg-emerald-50 text-emerald-600', v: data.revenue_month == null ? null : brl(Number(data.revenue_month)) },
+                { label: 'Aprovados no mês', icon: CheckCircle2, tone: 'bg-brand-50 text-brand-600', v: data.quotes_approved_month == null ? null : String(data.quotes_approved_month) },
+                { label: 'Clientes (total)', icon: Users, tone: 'bg-slate-100 text-slate-600', v: data.clients_total == null ? null : String(data.clients_total) },
+              ].map(({ label, icon: Icon, tone, v }) => (
+                <Card key={label} className="flex items-center gap-4 p-4">
+                  <div className={`rounded-lg p-3 ${tone}`}><Icon size={22} /></div>
+                  <div>
+                    <p className="text-sm text-slate-500">{label}</p>
+                    <p className="text-xl font-semibold tracking-wide">{v != null && show ? v : <span className="text-slate-300">••••</span>}</p>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </div>
+
+          <Card className="p-4">
+            <p className="mb-3 text-sm font-medium">Ações rápidas</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { to: '/clientes/novo', label: 'Novo cliente', m: 'clients' as const },
+                { to: '/clientes/orcamentos?novo=1', label: 'Novo orçamento', m: 'quotes' as const },
+                { to: '/clientes/ordens?novo=1', label: 'Nova OS', m: 'orders' as const },
+                { to: '/empresa/contratos?novo=1', label: 'Novo contrato', m: 'contracts' as const },
+                { to: '/agenda', label: 'Agendar', m: 'agenda' as const },
+              ].filter((a) => access(a.m) === 'edit').slice(0, 4).map((a) => (
+                <Link key={a.label} to={a.to} className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 px-3 py-3 text-sm font-medium hover:bg-slate-50">
+                  <Plus size={16} /> {a.label}
+                </Link>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
+    </>
+  )
+}

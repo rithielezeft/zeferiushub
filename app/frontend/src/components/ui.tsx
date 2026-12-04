@@ -1,0 +1,203 @@
+import { useEffect, useRef, useState, type SelectHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react'
+import { X } from 'lucide-react'
+
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
+
+type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
+const variants: Record<Variant, string> = {
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-500/60',
+  secondary: 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50',
+  danger: 'bg-red-600 text-white hover:bg-red-700',
+  ghost: 'text-slate-600 hover:bg-slate-100',
+}
+
+export function Button({
+  variant = 'primary',
+  loading,
+  className,
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
+  return (
+    <button
+      {...props}
+      disabled={props.disabled || loading}
+      className={cx(
+        'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition',
+        'disabled:cursor-not-allowed min-h-[44px]',
+        variants[variant],
+        className,
+      )}
+    >
+      {loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
+      {children}
+    </button>
+  )
+}
+
+export function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-sm font-medium text-slate-700">{label}</span>
+      {children}
+      {error && <span className="mt-1 block text-xs text-red-600">{error}</span>}
+    </label>
+  )
+}
+
+const inputCls =
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm outline-none ' +
+  'focus:border-brand-500 focus:ring-2 focus:ring-brand-100'
+
+export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
+  return <input {...props} className={cx(inputCls, props.className)} />
+}
+
+export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {
+  return <textarea rows={3} {...props} className={cx(inputCls, props.className)} />
+}
+
+export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...props} className={cx(inputCls, props.className)} />
+}
+
+export function Card({ className, children, ...rest }: { className?: string; children: ReactNode; 'data-testid'?: string }) {
+  return <div {...rest} className={cx('rounded-xl border border-slate-200 bg-white shadow-sm', className)}>{children}</div>
+}
+
+export function Alert({ kind = 'error', children }: { kind?: 'error' | 'success' | 'info'; children: ReactNode }) {
+  const c = {
+    error: 'bg-red-50 text-red-700 border-red-200',
+    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    info: 'bg-brand-50 text-brand-700 border-brand-100',
+  }[kind]
+  return <div className={cx('rounded-lg border px-3 py-2 text-sm', c)}>{children}</div>
+}
+
+export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
+  return (
+    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h1 className="text-xl font-semibold sm:text-2xl">{title}</h1>
+        {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
+      </div>
+      {action}
+    </div>
+  )
+}
+
+export function Empty({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
+  return (
+    <Card className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+      <p className="font-medium">{title}</p>
+      {text && <p className="max-w-sm text-sm text-slate-500">{text}</p>}
+      {action && <div className="mt-2">{action}</div>}
+    </Card>
+  )
+}
+
+export function Spinner() {
+  return (
+    <div className="flex h-full min-h-[40vh] items-center justify-center">
+      <span className="h-8 w-8 animate-spin rounded-full border-4 border-brand-500 border-t-transparent" />
+    </div>
+  )
+}
+
+/** Modal que vira "folha inferior" no celular. */
+export function Modal({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+    }
+  }, [open, onClose])
+
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-lg sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-semibold">{title}</h2>
+          <button onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Fechar">
+            <X size={20} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function Badge({ children, tone = 'slate' }: { children: ReactNode; tone?: 'slate' | 'green' | 'amber' | 'red' | 'blue' }) {
+  const t = {
+    slate: 'bg-slate-100 text-slate-700',
+    green: 'bg-emerald-100 text-emerald-700',
+    amber: 'bg-amber-100 text-amber-800',
+    red: 'bg-red-100 text-red-700',
+    blue: 'bg-brand-100 text-brand-700',
+  }[tone]
+  return <span className={cx('inline-flex rounded-full px-2 py-0.5 text-xs font-medium', t)}>{children}</span>
+}
+
+export interface MenuItem {
+  label: string
+  icon?: ReactNode
+  onClick: () => void
+  danger?: boolean
+  hidden?: boolean
+}
+
+/** Botão "⋯" com menu de ações. */
+export function ActionMenu({ items, label = 'Ações' }: { items: MenuItem[]; label?: string }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
+  }, [open])
+  const visible = items.filter((i) => !i.hidden)
+  if (!visible.length) return null
+  return (
+    <div ref={ref} className="relative" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-label={label}
+        aria-expanded={open}
+        className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-xl leading-none text-slate-600 hover:bg-slate-50"
+      >
+        ⋯
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-40 mt-1 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+          {visible.map((i) => (
+            <button
+              key={i.label}
+              role="menuitem"
+              type="button"
+              onClick={() => { setOpen(false); i.onClick() }}
+              className={`flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-slate-50 ${i.danger ? 'text-red-600' : 'text-slate-700'}`}
+            >
+              {i.icon}
+              {i.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
