@@ -73,7 +73,7 @@ export function CompanyHub() {
         { to: '/empresa/dados', label: 'Dados da empresa', desc: 'Nome, CNPJ, contato, logo e ramo', icon: Building2, access: perm('company') },
         { to: '/empresa/contratos', label: 'Contratos', desc: 'Contratos dos clientes', icon: FileSignature, access: access('contracts') },
         { to: '/empresa/planos', label: 'Meu plano', desc: 'Sua assinatura do sistema e upgrade', icon: Sparkles, access: 'ok' },
-        { to: '/metas', label: 'Metas e comissões', desc: 'Metas do mês da empresa e de cada pessoa, com comissão', icon: Target, access: 'ok' },
+        { to: '/metas', label: 'Metas e comissões', desc: 'Metas do mês da empresa e de cada pessoa, com comissão', icon: Target, access: perm('goals') === 'none' ? 'none' : perm('goals') },
         { to: '/empresa/equipe', label: 'Equipe', desc: 'Pessoas, técnicos, setores e equipes', icon: UserCog, access: admin ? (isFree ? 'locked' : 'edit') : 'none' },
         { to: '/empresa/planos-clientes', label: 'Planos para clientes', desc: 'Planos que você vende, com mensalidade automática', icon: Repeat, access: access('contracts') },
         { to: '/empresa/recebimentos', label: 'Recebimentos', desc: 'Cobranças e formas de receber: Pix, Mercado Pago, InfinitePay, Asaas', icon: Wallet, access: access('finance') },

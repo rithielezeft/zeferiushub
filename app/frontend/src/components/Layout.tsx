@@ -13,14 +13,14 @@ import { appName } from '../lib/env'
 import { Avatar, ThemeSwitch } from './UserBits'
 import { useChatCounts } from '../lib/notify'
 
-type Item = { to: string; label: string; icon: typeof LayoutDashboard; module?: Module; anyOf?: Module[] }
+type Item = { to: string; label: string; icon: typeof LayoutDashboard; module?: Module; anyOf?: Module[]; mobileOnly?: boolean }
 
 // Menu enxuto: cada módulo abre uma página de atalhos com as subpáginas.
 const NAV: Item[] = [
   { to: '/', label: 'Central', icon: LayoutDashboard },
   { to: '/clientes', label: 'Clientes', icon: Users, anyOf: ['clients', 'orders', 'quotes'] },
   { to: '/agenda', label: 'Agenda', icon: Calendar, module: 'agenda' },
-  { to: '/tecnico', label: 'Minha agenda', icon: MapPinned, module: 'orders' },
+  { to: '/tecnico', label: 'Minha agenda', icon: MapPinned, module: 'orders', mobileOnly: true },
   { to: '/estoque', label: 'Estoque', icon: Package, module: 'stock' },
   { to: '/vendas', label: 'Frente de caixa', icon: ShoppingCart, module: 'sales' },
   { to: '/financeiro', label: 'Financeiro', icon: Wallet, module: 'finance' },
@@ -75,7 +75,7 @@ export default function Layout() {
       )}
 
       <nav className="flex flex-1 flex-col gap-1">
-        {items.map((i) => (
+        {items.filter((i) => !i.mobileOnly).map((i) => (
           <NavLink key={i.to} to={i.to} end={i.to === '/'} className={linkCls} onClick={() => setDrawer(false)}>
             <i.icon size={18} /> <span className="flex-1">{i.label}</span>
             {isLocked(i) && <Lock size={14} className="text-slate-400" aria-label="Requer plano" />}

@@ -38,7 +38,7 @@ export interface Tenant {
 export type Module = 'clients' | 'quotes' | 'orders' | 'contracts' | 'agenda' | 'finance' | 'stock' | 'sales' | 'chat'
 export type Level = 'none' | 'view' | 'edit'
 /** Itens e configurações liberáveis por pessoa ou setor (além dos módulos). */
-export type ItemKey = 'kpis' | 'reports' | 'company' | 'order_types' | 'contract_templates'
+export type ItemKey = 'kpis' | 'reports' | 'goals' | 'company' | 'order_types' | 'contract_templates'
 export type PermKey = Module | ItemKey
 
 export interface Membership {

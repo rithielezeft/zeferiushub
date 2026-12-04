@@ -135,7 +135,7 @@ export function mount() {
             <Route path="empresa/recebimentos" element={<RequireModule module="finance"><Receivables /></RequireModule>} />
             <Route path="vendas" element={<RequireModule module="sales"><Pos /></RequireModule>} />
             <Route path="estoque/compras" element={<RequireModule module="stock"><Purchases /></RequireModule>} />
-            <Route path="metas" element={<Goals />} />
+            <Route path="metas" element={<RequirePerm perm="goals"><Goals /></RequirePerm>} />
             <Route path="estoque" element={<RequireModule module="stock"><Stock /></RequireModule>} />
             <Route path="empresa/planos-clientes" element={<RequireModule module="contracts"><ServicePlans /></RequireModule>} />
             <Route path="ordens" element={<Moved to="/clientes/ordens" />} />

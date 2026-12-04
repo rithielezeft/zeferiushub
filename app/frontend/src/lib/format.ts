@@ -88,6 +88,7 @@ export const MODULE_LABEL = {
 export const ITEM_PERMS = [
   { key: 'kpis', label: 'Valores da Central', hint: 'Recebido no mês, aprovados no mês e total de clientes', levels: ['none', 'view'] },
   { key: 'reports', label: 'Relatórios', hint: 'Faturamento, serviços e clientes', levels: ['none', 'view'] },
+  { key: 'goals', label: 'Metas e comissões', hint: 'Ver: só as próprias metas e comissão · Editar: gerencia metas e comissões de todos', levels: ['none', 'view', 'edit'] },
 ] as const
 export const SETTING_PERMS = [
   { key: 'company', label: 'Dados da empresa', hint: 'Nome, CNPJ, contato, logo e ramo', levels: ['none', 'view', 'edit'] },

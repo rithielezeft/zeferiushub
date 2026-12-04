@@ -1,1 +1,0 @@
-import{c as r}from"/assets/chunk-QIG736JL.js";import"/assets/chunk-T3MVHQAO.js";import{g as o,p as i}from"/assets/chunk-LPGKD2JV.js";r();i().then(async()=>{let t=new URLSearchParams(window.location.search).has("configurar");o()&&!t?(await import("/assets/chunk-DQIDHEZV.js")).mount():(await import("/assets/chunk-PXUC3XDT.js")).mountSetup()});

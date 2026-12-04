@@ -20,8 +20,8 @@ const fmt = (m: Metric, v: number) => (METRIC[m].money ? brl(v) : String(Math.ro
 const personValue = (p: Person, m: Metric) => (m === 'orders' ? Number(p.orders) : m === 'sales' ? Number(p.sales_total) : Number(p.orders_total) + Number(p.sales_total))
 
 export default function Goals() {
-  const { current, can } = useAuth()
-  const admin = can('owner', 'admin')
+  const { current, perm } = useAuth()
+  const admin = perm('goals') === 'edit'
   const [period, setPeriod] = useState(thisMonth())
   const [d, setD] = useState<Progress | null>(null)
   const [editGoal, setEditGoal] = useState(false)
