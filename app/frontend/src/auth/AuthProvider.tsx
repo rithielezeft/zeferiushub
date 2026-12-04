@@ -1,3 +1,4 @@
+import { applyTheme, storedTheme } from '../lib/theme'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { composeSegment, type Segment } from '../lib/segments'
@@ -63,7 +64,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('user_id', s.user.id)
         .order('created_at'),
     ])
-    setProfile((p.data as Profile) ?? null)
+    const prof = (p.data as Profile) ?? null
+    setProfile(prof)
+    // o tema escolhido pela pessoa acompanha a conta em qualquer aparelho
+    if (prof?.theme && prof.theme !== storedTheme()) applyTheme(prof.theme)
     setMemberships(((m.data ?? []) as unknown as Membership[]).filter((x) => x.tenant))
   }, [])
 

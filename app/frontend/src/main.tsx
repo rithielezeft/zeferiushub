@@ -1,5 +1,8 @@
 import './index.css'
 import { isConfigured, loadEnv } from './lib/env'
+import { initTheme } from './lib/theme'
+
+initTheme()
 
 // Primeiro descobre em qual ambiente está (config.json, configuração deste navegador ou .env);
 // sem Supabase configurado, abre a tela "Configurar este ambiente".

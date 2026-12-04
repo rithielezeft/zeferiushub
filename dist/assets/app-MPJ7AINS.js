@@ -1,1 +1,0 @@
-import{g as o,p as a}from"/assets/chunk-V25WD6B3.js";a().then(async()=>{let i=new URLSearchParams(window.location.search).has("configurar");o()&&!i?(await import("/assets/chunk-HXXDMJW4.js")).mount():(await import("/assets/chunk-CT6V6TNK.js")).mountSetup()});

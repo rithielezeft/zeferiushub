@@ -40,6 +40,7 @@ import Goals from './pages/Goals'
 import Purchases from './pages/Purchases'
 import Audit from './pages/Audit'
 import Help from './pages/Help'
+import Chat from './pages/Chat'
 import { MfaChallenge, useNeedsMfa } from './components/TwoFactor'
 
 function PublicOnly({ children }: { children: ReactNode }) {
@@ -106,6 +107,7 @@ export function mount() {
           <Route path="/pagar/:token" element={<PublicCharge />} />
           <Route path="/portal/:token" element={<Portal />} />
 
+          <Route path="/atendimento/janela" element={<Protected><RequireModule module="chat"><Chat standalone /></RequireModule></Protected>} />
           <Route element={<Protected><Layout /></Protected>}>
             <Route index element={<Dashboard />} />
             <Route path="clientes" element={<ClientsHub />} />
@@ -139,6 +141,7 @@ export function mount() {
             <Route path="contratos" element={<Moved to="/empresa/contratos" />} />
             <Route path="planos" element={<Moved to="/empresa/planos" />} />
             <Route path="equipe" element={<Moved to="/empresa/equipe" />} />
+            <Route path="atendimento" element={<RequireModule module="chat"><Chat /></RequireModule>} />
             <Route path="perfil" element={<Profile />} />
             <Route path="ajuda" element={<Help />} />
             <Route path="empresa/auditoria" element={<RequireRole roles={['owner', 'admin']}><Audit /></RequireRole>} />

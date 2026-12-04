@@ -452,7 +452,7 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (c: string)
 }
 
 // ------------------------------------------------------------------ Permissões
-const MODULES: Module[] = ['clients', 'quotes', 'orders', 'contracts', 'agenda', 'finance', 'stock', 'sales']
+const MODULES: Module[] = ['clients', 'quotes', 'orders', 'contracts', 'agenda', 'finance', 'stock', 'sales', 'chat']
 const LEVEL_LABEL: Record<Level, string> = { none: 'Sem acesso', view: 'Só ver', edit: 'Ver e editar' }
 type PermMap = Record<string, Level>
 const DEFAULTS: PermMap = { stock: 'edit', clients: 'edit', quotes: 'edit', orders: 'edit', contracts: 'edit', agenda: 'edit', finance: 'none', kpis: 'none', reports: 'none', company: 'none', order_types: 'none', contract_templates: 'none' }

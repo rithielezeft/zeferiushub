@@ -5,7 +5,7 @@ import { MODULE_LABEL } from '../lib/format'
 import { SEGMENT_LIST, segmentAdds, segmentOf, type SegmentId } from '../lib/segments'
 import { Alert, Badge, Button, Card, Field, Modal, Select, Spinner } from './ui'
 
-export const CORE_MODULES = ['clients', 'quotes', 'orders', 'contracts', 'agenda', 'finance', 'stock', 'sales'] as const
+export const CORE_MODULES = ['clients', 'quotes', 'orders', 'contracts', 'agenda', 'finance', 'stock', 'sales', 'chat'] as const
 type Mod = (typeof CORE_MODULES)[number]
 const MOD_DESC: Record<Mod, string> = {
   clients: 'Cadastro de clientes, bens e histórico',
@@ -16,6 +16,7 @@ const MOD_DESC: Record<Mod, string> = {
   finance: 'Contas a pagar e receber, cobranças',
   stock: 'Produtos, estoque, leitor e compras',
   sales: 'Frente de caixa (PDV)',
+  chat: 'Atendimento WhatsApp com filas, transferência e notas',
 }
 const FREE: Mod[] = ['clients', 'orders', 'contracts', 'quotes']
 type OverrideState = 'plan' | 'on' | 'off'

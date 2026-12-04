@@ -19,6 +19,8 @@ export interface Profile {
   full_name: string | null
   phone: string | null
   is_platform_admin: boolean
+  avatar_url?: string | null
+  theme?: 'light' | 'dark' | 'system' | null
 }
 
 export interface Tenant {
@@ -33,7 +35,7 @@ export interface Tenant {
   logo?: string | null
 }
 
-export type Module = 'clients' | 'quotes' | 'orders' | 'contracts' | 'agenda' | 'finance' | 'stock' | 'sales'
+export type Module = 'clients' | 'quotes' | 'orders' | 'contracts' | 'agenda' | 'finance' | 'stock' | 'sales' | 'chat'
 export type Level = 'none' | 'view' | 'edit'
 /** Itens e configurações liberáveis por pessoa ou setor (além dos módulos). */
 export type ItemKey = 'kpis' | 'reports' | 'company' | 'order_types' | 'contract_templates'

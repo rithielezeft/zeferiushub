@@ -6,7 +6,9 @@ import { OnboardingChecklist } from '../components/OnboardingChecklist'
 import { useAuth } from '../auth/AuthProvider'
 import { useClientOptions } from '../lib/hooks'
 import { QUOTE_STATUS, brl, fmtTime, localDate } from '../lib/format'
-import { Alert, Badge, Card, PageHeader, Spinner } from '../components/ui'
+import { Alert, Badge, Card, Spinner } from '../components/ui'
+import { DashboardAnalytics } from '../components/DashboardAnalytics'
+import { Avatar } from '../components/UserBits'
 
 interface Summary {
   quotes_pending: number
@@ -73,7 +75,25 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHeader title={`${greet}${firstName ? `, ${firstName}` : ''}`} subtitle="Veja o que precisa da sua atenção hoje" />
+      <div className="relative mb-5 overflow-hidden rounded-2xl bg-slate-950 p-5 text-white shadow-lg sm:p-7" data-testid="hero" style={{ background: '#0b1120' }}>
+        <div className="aurora-blob pointer-events-none absolute -left-16 -top-24 h-64 w-64 rounded-full opacity-60 blur-3xl" style={{ background: 'radial-gradient(circle, #257de0, transparent 70%)' }} />
+        <div className="aurora-blob pointer-events-none absolute -right-10 top-0 h-56 w-72 rounded-full opacity-50 blur-3xl" style={{ background: 'radial-gradient(circle, #6a4ce2, transparent 70%)', animationDelay: '-5s' }} />
+        <div className="aurora-blob pointer-events-none absolute bottom-[-6rem] left-1/3 h-56 w-80 rounded-full opacity-40 blur-3xl" style={{ background: 'radial-gradient(circle, #00b894, transparent 70%)', animationDelay: '-9s' }} />
+        <div className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', backgroundSize: '28px 28px' }} />
+        <div className="relative flex flex-wrap items-center gap-4">
+          <Avatar src={profile?.avatar_url} name={profile?.full_name || profile?.email} size={56} className="ring-2 ring-white/30" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs uppercase tracking-[0.2em]" style={{ color: 'rgb(255 255 255 / 0.6)' }}>{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</p>
+            <h1 className="truncate text-2xl font-bold sm:text-3xl" style={{ color: '#fff' }}>{greet}{firstName ? `, ${firstName}` : ''}</h1>
+            <p className="text-sm" style={{ color: 'rgb(255 255 255 / 0.7)' }}>{current?.tenant.name} · veja o que precisa da sua atenção hoje</p>
+          </div>
+          {data?.kpis_allowed && (
+            <button type="button" onClick={toggleShow} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm backdrop-blur" style={{ background: 'rgb(255 255 255 / 0.12)', color: '#fff' }} data-testid="hero-eye">
+              {show ? <EyeOff size={15} /> : <Eye size={15} />} {show ? 'Ocultar valores' : 'Mostrar valores'}
+            </button>
+          )}
+        </div>
+      </div>
       <OnboardingChecklist />
       {error && <Alert>{error}</Alert>}
       {!data && !error && <Spinner />}
@@ -91,6 +111,8 @@ export default function Dashboard() {
               </Link>
             ))}
           </div>
+
+          {current && <DashboardAnalytics tenantId={current.tenant.id} show={show && !!data.kpis_allowed} onShow={() => !show && toggleShow()} can={(m) => ok(m)} />}
 
           <div className="grid gap-3 lg:grid-cols-2">
             {ok('agenda') ? <Card className="p-4">

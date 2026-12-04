@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
-  Building2, Calendar, CircleHelp, LayoutDashboard, MapPinned, Lock, LogOut, Menu, Package, ShieldCheck, ShoppingCart, UserCircle, Users, Wallet, X,
+  Building2, Calendar, CircleHelp, LayoutDashboard, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, ShieldCheck, ShoppingCart, Users, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import type { Module } from '../lib/supabase'
@@ -10,6 +10,8 @@ import { FreeBanner } from './Access'
 import { Assistant } from './Assistant'
 import { BrandLogo, BrandMark } from '../lib/brand'
 import { appName } from '../lib/env'
+import { Avatar, ThemeSwitch } from './UserBits'
+import { useChatCounts } from '../lib/notify'
 
 type Item = { to: string; label: string; icon: typeof LayoutDashboard; module?: Module; anyOf?: Module[] }
 
@@ -22,6 +24,7 @@ const NAV: Item[] = [
   { to: '/estoque', label: 'Estoque', icon: Package, module: 'stock' },
   { to: '/vendas', label: 'Frente de caixa', icon: ShoppingCart, module: 'sales' },
   { to: '/financeiro', label: 'Financeiro', icon: Wallet, module: 'finance' },
+  { to: '/atendimento', label: 'Atendimento', icon: MessagesSquare, module: 'chat' },
   { to: '/empresa', label: 'Empresa', icon: Building2 },
 ]
 
@@ -31,6 +34,9 @@ export default function Layout() {
   const MOBILE_TABS = segment.retail ? ['/', '/vendas', '/estoque', '/clientes'] : ['/', '/clientes', '/tecnico', '/agenda']
   const [drawer, setDrawer] = useState(false)
   const location = useLocation()
+  const chatOn = access('chat') === 'view' || access('chat') === 'edit'
+  const counts = useChatCounts(current?.tenant.id, chatOn)
+  const wide = location.pathname.startsWith('/atendimento')
 
   const nav = segment.retail ? [NAV[0], NAV[5], NAV[4], ...NAV.filter((_, i) => ![0, 3, 4, 5].includes(i))] : NAV
   const items = nav.filter((i) => (!i.module || access(i.module) !== 'none') && (!i.anyOf || i.anyOf.some((m) => access(m) !== 'none')))
@@ -73,6 +79,12 @@ export default function Layout() {
           <NavLink key={i.to} to={i.to} end={i.to === '/'} className={linkCls} onClick={() => setDrawer(false)}>
             <i.icon size={18} /> <span className="flex-1">{i.label}</span>
             {isLocked(i) && <Lock size={14} className="text-slate-400" aria-label="Requer plano" />}
+            {i.to === '/atendimento' && counts && (counts.waiting + counts.unread > 0) && (
+              <span className="flex items-center gap-1" data-testid="chat-badge">
+                {counts.waiting > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800" title="Na espera">{counts.waiting}</span>}
+                {counts.unread > 0 && <span className="relative rounded-full bg-emerald-600 px-1.5 text-[11px] font-semibold text-white" title="Não lidas"><span className="absolute inset-0 animate-ping rounded-full bg-emerald-500 opacity-40" />{counts.unread}</span>}
+              </span>
+            )}
             {i.to === '/empresa' && current && <span className={`rounded-full px-2 py-0.5 text-[11px] ${isFree ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{PLAN_LABEL[current.tenant.plan]}</span>}
           </NavLink>
         ))}
@@ -85,12 +97,13 @@ export default function Layout() {
 
       <div className="border-t border-slate-200 pt-3">
         <NavLink to="/perfil" onClick={() => setDrawer(false)} className="flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-slate-100">
-          <UserCircle size={28} className="shrink-0 text-slate-400" />
+          <Avatar src={profile?.avatar_url} name={profile?.full_name || profile?.email} size={34} />
           <span className="min-w-0">
             <span className="block truncate text-sm font-medium">{profile?.full_name || profile?.email}</span>
             <span className="block text-xs text-slate-500">{current ? ROLE_LABEL[current.role] : ''} · Meu perfil</span>
           </span>
         </NavLink>
+        <div className="mt-2 px-1"><ThemeSwitch compact /></div>
         <NavLink to="/ajuda" onClick={() => setDrawer(false)} className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">
           <CircleHelp size={16} /> Ajuda e suporte
         </NavLink>
@@ -132,14 +145,16 @@ export default function Layout() {
         </div>
       )}
 
-      <main className="pb-safe w-full lg:ml-64">
+      <main className="pb-safe w-full min-w-0 lg:ml-64 lg:w-[calc(100%-16rem)]">
         <FreeBanner />
-        <div className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">
-          <Outlet />
-        </div>
+        {wide ? <div className="p-0 sm:p-3 lg:p-4"><Outlet /></div> : (
+          <div className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">
+            <Outlet />
+          </div>
+        )}
       </main>
 
-      <Assistant />
+      {!wide && <Assistant />}
 
       {/* Celular: barra inferior de navegação */}
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">

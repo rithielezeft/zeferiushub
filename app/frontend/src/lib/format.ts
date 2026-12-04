@@ -81,6 +81,7 @@ export const MODULE_LABEL = {
   finance: 'Financeiro',
   stock: 'Estoque',
   sales: 'Frente de caixa',
+  chat: 'Atendimento',
 } as const
 
 /** Itens e configurações liberáveis por permissão (pessoa ou setor). */
