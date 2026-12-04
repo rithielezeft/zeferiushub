@@ -1,4 +1,5 @@
 import { OrderView } from '../components/OrderView'
+import { OrderActions } from '../components/OrderActions'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Building2, Car, ClipboardList, ExternalLink, FileSignature, FileText, Pencil, Mail, MapPin, MessageCircle, Phone, Plus, QrCode, Repeat, Search, Trash2, Upload, UserPlus } from 'lucide-react'
@@ -581,7 +582,7 @@ export function ClientContracts({ client }: { client: FullClient }) {
   )
 }
 
-export function ClientOrders({ client }: { client: FullClient }) {
+export function ClientOrders({ client, onChanged }: { client: FullClient; onChanged?: () => void }) {
   const { access } = useAuth()
   const members = useMembers()
   const [rows, setRows] = useState<Order[] | null>(null)
@@ -594,21 +595,25 @@ export function ClientOrders({ client }: { client: FullClient }) {
     setRows((data as Order[]) ?? [])
   }, [client.id])
   useEffect(() => { load() }, [load])
+  const changed = () => { load(); onChanged?.() }
 
   return (
     <div className="flex flex-col gap-2">
       {a === 'edit' && <Button variant="secondary" onClick={() => setEditing('new')}><ClipboardList size={16} /> Abrir OS para este cliente</Button>}
       {!rows ? <Spinner /> : rows.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Nenhuma ordem de serviço.</p> : rows.map((o) => (
-        <button key={o.id} onClick={() => setViewing(o.id)} data-testid="client-order" className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 text-left hover:border-brand-500">
-          <span className="min-w-0">
-            <span className="block text-xs text-slate-400">OS nº {o.number} · {fmtDate(o.created_at)}{o.protocol ? ` · protocolo ${o.protocol}` : ''}</span>
-            <span className="block truncate text-sm font-medium">{o.title}</span>
-          </span>
-          <Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge>
-        </button>
+        <div key={o.id} className="flex items-center gap-2 rounded-lg border border-slate-200 p-2 pl-3 hover:border-brand-500">
+          <button onClick={() => setViewing(o.id)} data-testid="client-order" className="flex min-w-0 flex-1 items-center justify-between gap-3 py-1 text-left">
+            <span className="min-w-0">
+              <span className="block text-xs text-slate-400">OS nº {o.number} · {fmtDate(o.created_at)}{o.protocol ? ` · protocolo ${o.protocol}` : ''}</span>
+              <span className="block truncate text-sm font-medium">{o.title}</span>
+            </span>
+            <Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge>
+          </button>
+          <OrderActions order={o} clientName={client.name} clientPhone={client.phone} onView={() => setViewing(o.id)} onEdit={() => setEditing(o)} onChanged={changed} />
+        </div>
       ))}
       {viewing && !editing && (
-        <OrderView orderId={viewing} onClose={(c) => { setViewing(null); if (c) load() }} onEdit={(o) => { setBackTo(o.id); setViewing(null); setEditing(o) }} />
+        <OrderView orderId={viewing} onClose={(c) => { setViewing(null); if (c) changed() }} onEdit={(o) => { setBackTo(o.id); setViewing(null); setEditing(o) }} />
       )}
       {editing && (
         <OrderEditor
@@ -616,7 +621,7 @@ export function ClientOrders({ client }: { client: FullClient }) {
           clients={[{ id: client.id, name: client.name, phone: client.phone }]}
           members={members}
           presetClientId={client.id}
-          onClose={(changed) => { setEditing(null); if (changed) load(); if (backTo) { setViewing(backTo); setBackTo(null) } }}
+          onClose={(ch) => { setEditing(null); if (ch) changed(); if (backTo) { setViewing(backTo); setBackTo(null) } }}
         />
       )}
     </div>

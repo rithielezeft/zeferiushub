@@ -113,7 +113,7 @@ export function orderTotals(o: { amount: number | null; costs?: CostLine[] | nul
 }
 
 /** Fechar a OS: custos, valor do serviço, observações e assinatura opcional. */
-export function CloseOrderModal({ order, clientName, onClose }: { order: ClosableOrder; clientName?: string; onClose: (changed?: boolean) => void }) {
+export function CloseOrderModal({ order, clientName, onClose }: { order: ClosableOrder; clientName?: string; onClose: (changed?: boolean, paid?: boolean) => void }) {
   const { current, access } = useAuth()
   const [lines, setLines] = useState<{ description: string; kind: string; qty: string; cost: string; price: string; product_id?: string | null }[]>(
     (order.costs ?? []).length
@@ -140,10 +140,13 @@ export function CloseOrderModal({ order, clientName, onClose }: { order: Closabl
   const [signedBy, setSignedBy] = useState(order.signed_by ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [received, setReceived] = useState(false)
+  const [method, setMethod] = useState(order.receipt_method ?? 'Pix')
 
+  // linha vale se tiver descrição ou algum valor (sem descrição, usa o tipo do custo)
   const clean: CostLine[] = lines
-    .filter((l) => l.description.trim())
-    .map((l) => ({ description: l.description.trim(), kind: l.kind, qty: num(l.qty) || 1, cost: num(l.cost), price: num(l.price), ...(l.product_id ? { product_id: l.product_id } : {}) }))
+    .filter((l) => l.description.trim() || num(l.cost) > 0 || num(l.price) > 0)
+    .map((l) => ({ description: l.description.trim() || l.kind, kind: l.kind, qty: num(l.qty) || 1, cost: num(l.cost), price: num(l.price), ...(l.product_id ? { product_id: l.product_id } : {}) }))
   const t = orderTotals({ amount: num(amount), costs: clean })
   const set = (i: number, patch: Partial<(typeof lines)[number]>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)))
 
@@ -157,9 +160,10 @@ export function CloseOrderModal({ order, clientName, onClose }: { order: Closabl
     }
     if (withSignature && signature) Object.assign(patch, { signature, signed_by: signedBy.trim(), signed_at: now })
     const { error } = await supabase.from('service_orders').update(patch).eq('id', order.id)
+    if (error) { setBusy(false); return setError('Não foi possível fechar. Tente novamente.') }
+    if (received && t.total > 0) await supabase.rpc('order_mark_received', { p_order: order.id, p_method: method })
     setBusy(false)
-    if (error) return setError('Não foi possível fechar. Tente novamente.')
-    onClose(true)
+    onClose(true, received && t.total > 0)
   }
 
   return (
@@ -191,8 +195,13 @@ export function CloseOrderModal({ order, clientName, onClose }: { order: Closabl
                   </Select>
                   <label className="text-xs text-slate-500">Qtd.<Input type="number" inputMode="decimal" min="0" step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} /></label>
                   <label className="text-xs text-slate-500">Custo un.<Input type="number" inputMode="decimal" min="0" step="0.01" value={l.cost} onChange={(e) => set(i, { cost: e.target.value })} /></label>
-                  <label className="text-xs text-slate-500">Cobrado un.<Input type="number" inputMode="decimal" min="0" step="0.01" value={l.price} onChange={(e) => set(i, { price: e.target.value })} /></label>
+                  <label className="text-xs text-slate-500">Cobrado un.<Input type="number" inputMode="decimal" min="0" step="0.01" value={l.price} onChange={(e) => set(i, { price: e.target.value })} data-testid={`cost-price-${i}`} /></label>
                 </div>
+                {(num(l.cost) > 0 || num(l.price) > 0) && (
+                  <p className="mt-1.5 text-right text-xs text-slate-500">
+                    Subtotal: custo <b className="text-red-700">{brl((num(l.qty) || 1) * num(l.cost))}</b> · cobrado <b className="text-emerald-700">{brl((num(l.qty) || 1) * num(l.price))}</b>
+                  </p>
+                )}
               </div>
             ))}
           </div>
@@ -209,7 +218,27 @@ export function CloseOrderModal({ order, clientName, onClose }: { order: Closabl
           <div><p className="text-xs text-slate-500">Margem %</p><p className="font-semibold">{t.total > 0 ? `${Math.round((t.margin / t.total) * 100)}%` : '—'}</p></div>
         </div>
 
-        {t.cost > 0 && <p className="-mt-2 text-xs text-slate-500">Ao concluir, os custos ({brl(t.cost)}) entram sozinhos no Financeiro como conta a pagar, e você pode editar depois.</p>}
+        {(t.total > 0 || t.cost > 0) && (
+          <div className="-mt-2 rounded-lg border border-brand-100 bg-brand-50 p-3 text-xs text-brand-700" data-testid="close-finance-note">
+            Ao concluir, vai para o <b>Financeiro</b>:
+            {t.total > 0 && <> a receber <b>{brl(t.total)}</b> (cobrado do cliente)</>}
+            {t.total > 0 && t.cost > 0 && ' e'}
+            {t.cost > 0 && <> a pagar <b>{brl(t.cost)}</b> (custos)</>}. Dá para editar depois.
+          </div>
+        )}
+        {t.total > 0 && (
+          <div className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" checked={received} onChange={(e) => setReceived(e.target.checked)} className="h-5 w-5" data-testid="close-received" />
+              O cliente já pagou {brl(t.total)}
+            </label>
+            {received ? (
+              <Select value={method} onChange={(e) => setMethod(e.target.value)} aria-label="Forma de pagamento" data-testid="close-method">
+                {RECEIPT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+              </Select>
+            ) : <p className="text-xs text-slate-500">Se não marcar, o valor fica em aberto em Financeiro → A receber (você pode cobrar por Pix/link depois).</p>}
+          </div>
+        )}
         <Field label="Observações do fechamento (aparecem no recibo)">
           <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Serviço realizado, garantia, recomendações…" />
         </Field>
@@ -378,7 +407,7 @@ export function ReceiptModal({ order, onClose, onChanged }: { order: ClosableOrd
 
         {order.signature?.startsWith('data:image/') && (
           <div className="mt-2">
-            <img src={order.signature} alt="Assinatura do cliente" className="h-16 object-contain" />
+            <img src={order.signature} alt="Assinatura do cliente" className="sig-img h-16 object-contain" />
             <p className="border-t border-slate-300 pt-1 text-xs text-slate-500">{order.signed_by} · {fmtDateTime(order.signed_at)}</p>
           </div>
         )}

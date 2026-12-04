@@ -246,3 +246,16 @@ html.dark .ring-white\/20 { --tw-ring-color: rgb(255 255 255 / 0.2); }
 html.dark .ring-white\/30 { --tw-ring-color: rgb(255 255 255 / 0.3); }
 html.dark .ring-white\/40 { --tw-ring-color: rgb(255 255 255 / 0.4); }
 html.dark .ring-white\/50 { --tw-ring-color: rgb(255 255 255 / 0.5); }
+
+/* assinatura: no escuro aparece em branco (a imagem salva continua preta no fundo branco, para PDF e impressão) */
+html.dark .sig-img { filter: invert(1); mix-blend-mode: screen; background: transparent; }
+html.dark .sig-canvas { filter: invert(1); background: transparent; }
+@media print {
+  html.dark .sig-img, html.dark .sig-canvas { filter: none; mix-blend-mode: normal; }
+  html.dark {
+    color-scheme: light;
+    --color-white: #fff; --color-slate-50: #f8fafc; --color-slate-100: #f1f5f9; --color-slate-200: #e2e8f0; --color-slate-300: #cbd5e1;
+    --color-slate-400: #94a3b8; --color-slate-500: #64748b; --color-slate-600: #475569; --color-slate-700: #334155; --color-slate-800: #1e293b; --color-slate-900: #0f172a;
+  }
+  html.dark body { background: #fff; color: #0f172a; }
+}

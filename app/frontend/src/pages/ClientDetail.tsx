@@ -195,7 +195,7 @@ export default function ClientDetail() {
           </div>
         )}
         {tab === 'bens' && asset && (segment.assets?.length ?? 0) <= 1 && <ClientAssets client={client} def={asset} readOnly={!canEdit} autoNew={assetNew > 0} key={assetNew} />}
-        {tab === 'ordens' && <ClientOrders client={client} />}
+        {tab === 'ordens' && <ClientOrders client={client} onChanged={load} />}
         {tab === 'contratos' && <ClientContracts client={client} />}
         {tab === 'orcamentos' && <ClientQuotes clientId={client.id} />}
         {tab === 'financeiro' && (

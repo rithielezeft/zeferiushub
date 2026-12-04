@@ -214,12 +214,12 @@ export default function Orders() {
         <CloseOrderModal
           order={closingOrder}
           clientName={clientName.get(closingOrder.client_id)}
-          onClose={async (c) => {
+          onClose={async (c, paid) => {
             const id = closingOrder.id
             setClosingOrder(null)
             if (!c) return
             load()
-            if (canChargeOrders && payProviders?.length) {
+            if (!paid && canChargeOrders && payProviders?.length) {
               const { data } = await supabase.from('service_orders').select('*').eq('id', id).maybeSingle()
               if (data && orderTotals(data as Order).total > 0) setChargingOrder(data as Order)
             }
@@ -455,7 +455,7 @@ export function OrderEditor({
         {saved?.signature && (
           <Card className="p-3">
             <p className="text-sm font-medium">Assinatura do cliente</p>
-            <img src={saved.signature.startsWith('data:image/') ? saved.signature : ''} alt="Assinatura do cliente" className="mt-2 h-24 rounded border border-slate-200 bg-white object-contain" />
+            <img src={saved.signature.startsWith('data:image/') ? saved.signature : ''} alt="Assinatura do cliente" className="sig-img mt-2 h-24 rounded border border-slate-200 bg-white object-contain" />
             <p className="mt-1 text-xs text-slate-500">{saved.signed_by} · {fmtDateTime(saved.signed_at)}</p>
           </Card>
         )}
@@ -513,7 +513,7 @@ export function OrderEditor({
         </div>
       </form>
       {closing && saved && (
-        <CloseOrderModal order={saved} clientName={client?.name} onClose={async (c) => { setClosing(false); if (c) { await reload(saved.id); setForm((f) => ({ ...f, status: 'done' })); setChanged(true); setNotice('Fechada com sucesso. Gere o recibo ou a cobrança.'); if (canChargeOrder && payProviders?.length) setAutoCharge(true) } }} />
+        <CloseOrderModal order={saved} clientName={client?.name} onClose={async (c, paid) => { setClosing(false); if (c) { await reload(saved.id); setForm((f) => ({ ...f, status: 'done' })); setChanged(true); setNotice(paid ? 'Fechada e recebida. Gere o recibo.' : 'Fechada com sucesso. Gere o recibo ou a cobrança.'); if (!paid && canChargeOrder && payProviders?.length) setAutoCharge(true) } }} />
       )}
       {autoCharge && saved && orderTotals(saved).total > 0 && (
         <ChargeModal

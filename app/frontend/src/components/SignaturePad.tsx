@@ -72,7 +72,7 @@ export default function SignaturePad({ onChange }: { onChange: (dataUrl: string 
       <div className="relative">
         <canvas
           ref={canvas}
-          className="h-40 w-full touch-none rounded-lg border-2 border-dashed border-slate-300 bg-white"
+          className="sig-canvas h-40 w-full touch-none rounded-lg border-2 border-dashed border-slate-300 bg-white"
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}

@@ -39,6 +39,7 @@ export function OrderView({ orderId, onClose, onEdit }: { orderId: string; onClo
   const [modal, setModal] = useState<'' | 'close' | 'receipt' | 'receipt-edit' | 'charge'>('')
   const [msg, setMsg] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
   const [copied, setCopied] = useState(false)
+  const [fin, setFin] = useState<{ amount: number; paid_at: string | null } | null>(null)
   const nfseRef = useRef<HTMLDivElement>(null)
   const canEdit = access('orders') === 'edit'
   const isAdmin = can('owner', 'admin')
@@ -54,6 +55,8 @@ export function OrderView({ orderId, onClose, onEdit }: { orderId: string; onClo
       supabase.from('order_notes').select('id, author_id, body, created_at').eq('order_id', ord.id).order('created_at'),
     ])
     setClient(c.data as Client | null)
+    supabase.from('financial_entries').select('amount, paid_at').eq('order_id', ord.id).eq('type', 'receivable').order('created_at').limit(1)
+      .then(({ data: f }) => setFin(((f ?? []) as { amount: number; paid_at: string | null }[])[0] ?? null))
     const ns = (n.data as Note[]) ?? []
     setNotes(ns)
     if (ord.asset_id) supabase.from('client_assets').select('title').eq('id', ord.asset_id).maybeSingle().then(({ data: a }) => setAsset((a as { title: string } | null)?.title ?? null))
@@ -142,6 +145,9 @@ export function OrderView({ orderId, onClose, onEdit }: { orderId: string; onClo
             <Hash size={12} /> {o.protocol} <Copy size={11} className="opacity-60" />{copied && <span className="font-sans">copiado</span>}
           </button>
           <span className="text-xs text-slate-400">aberta em {fmtDateTime(o.created_at)}</span>
+          {fin && (fin.paid_at
+            ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700" data-testid="order-paid"><Wallet size={12} /> Pago {brl(Number(fin.amount))}{o.receipt_method ? ` · ${o.receipt_method}` : ''}</span>
+            : <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700"><Wallet size={12} /> A receber {brl(Number(fin.amount))}</span>)}
           {issued && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700"><Receipt size={12} /> Recibo gerado{o.receipt_sent_at ? ' e enviado' : ''}</span>}
         </div>
 
@@ -206,7 +212,7 @@ export function OrderView({ orderId, onClose, onEdit }: { orderId: string; onClo
               )}
               {o.signature?.startsWith('data:image/') && (
                 <div>
-                  <img src={o.signature} alt="Assinatura do cliente" className="h-20 rounded border border-slate-200 bg-white object-contain" />
+                  <img src={o.signature} alt="Assinatura do cliente" className="sig-img h-20 rounded border border-slate-200 bg-white object-contain" />
                   <p className="mt-1 text-xs text-slate-500">{o.signed_by} · {fmtDateTime(o.signed_at)}</p>
                 </div>
               )}
@@ -223,7 +229,7 @@ export function OrderView({ orderId, onClose, onEdit }: { orderId: string; onClo
           </div>
         )}
 
-        {!cancelled && (
+        {!cancelled && !fin?.paid_at && (
           <ChargesSection orderId={o.id} amount={t.total || undefined} description={`OS nº ${o.number} · ${o.title}`} clientPhone={client?.phone} title="Pagamento do cliente" />
         )}
         <div ref={nfseRef}><NfseSection orderId={o.id} done={done} /></div>
