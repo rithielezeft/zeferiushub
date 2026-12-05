@@ -15,6 +15,7 @@ interface SalesReportData {
   by_weekday: { dow: number; count: number; total: number }[]
   top_products: { key: string; description: string; qty: number; total: number; profit: number }[]
   by_category: { category: string; qty: number; total: number }[]
+  by_brand?: { brand: string; qty: number; total: number }[]
   by_seller: { seller: string; count: number; total: number; avg_ticket: number }[]
   by_method: Record<string, number>
 }
@@ -124,6 +125,10 @@ export default function SalesReport() {
               )}
               <p className="mb-3 mt-5 font-medium">Por categoria</p>
               {data.by_category.length === 0 ? <Empty /> : <HBars fmt={brl} color="var(--viz-7)" items={data.by_category.map((c) => ({ label: c.category, value: Number(c.total), sub: `${Number(c.qty).toLocaleString('pt-BR')} peças` }))} />}
+              {(data.by_brand ?? []).some((b) => b.brand !== 'Sem marca') && <>
+                <p className="mb-3 mt-5 font-medium">Por marca</p>
+                <div data-testid="sr-brands"><HBars fmt={brl} color="var(--viz-5)" items={(data.by_brand ?? []).map((b) => ({ label: b.brand, value: Number(b.total), sub: `${Number(b.qty).toLocaleString('pt-BR')} peças` }))} /></div>
+              </>}
             </Card>
             <Card className="p-4">
               <p className="mb-1 font-medium">Horários de movimento</p>

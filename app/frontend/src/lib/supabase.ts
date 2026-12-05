@@ -38,6 +38,7 @@ export interface Tenant {
   /** Páginas escolhidas pela empresa (somam ou tiram páginas do padrão do ramo). */
   page_settings?: Record<string, boolean>
   cash_settings?: Partial<import('./cash').CashSettings>
+  pos_settings?: Partial<import('./pos').PosSettings>
 }
 
 export type Module = 'clients' | 'quotes' | 'orders' | 'contracts' | 'agenda' | 'finance' | 'stock' | 'sales' | 'chat'

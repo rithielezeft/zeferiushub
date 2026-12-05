@@ -8,6 +8,7 @@ import { brl, fmtDate } from '../lib/format'
 import { CHARGE_STATUS, ChargeModal, ChargeViewModal, PROVIDERS, useCanCharge, type Charge } from '../components/Charges'
 import { PaymentIntegrations } from '../components/PaymentIntegrations'
 import { Badge, Button, Card, Empty, Input, PageHeader, Spinner } from '../components/ui'
+import { PosSettingsModal } from '../components/PosSettingsModal'
 
 type Filter = 'all' | Charge['status']
 const FILTERS: { key: Filter; label: string }[] = [
@@ -27,6 +28,7 @@ export default function Receivables() {
   const canCharge = useCanCharge(false)
   const [rows, setRows] = useState<Charge[] | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
+  const [machines, setMachines] = useState(false)
   const [q, setQ] = useState('')
   const [creating, setCreating] = useState(false)
   const [viewing, setViewing] = useState<Charge | null>(null)
@@ -63,7 +65,17 @@ export default function Receivables() {
         </div>
       )}
 
-      {tab === 'formas' ? <PaymentIntegrations /> : (
+      {tab === 'formas' ? <>
+        <Card className="mb-4 flex flex-col gap-3 p-4 sm:flex-row sm:items-center" data-testid="machines-card">
+          <div className="flex-1">
+            <p className="font-semibold">Maquininhas de cartão e cupom</p>
+            <p className="text-sm text-slate-500">Mercado Pago Point integrada ao caixa, maquininhas de outras marcas com taxa por venda e a notinha impressa.</p>
+          </div>
+          <Button variant="secondary" onClick={() => setMachines(true)} data-testid="machines-open">Configurar maquininhas</Button>
+        </Card>
+        <PaymentIntegrations />
+        {machines && <PosSettingsModal onClose={() => setMachines(false)} />}
+      </> : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Card className="p-4"><p className="text-xs text-slate-500">Aguardando pagamento</p><p className="text-lg font-semibold">{brl(pendingSum)}</p></Card>

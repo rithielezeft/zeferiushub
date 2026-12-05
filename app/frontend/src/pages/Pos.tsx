@@ -1,14 +1,14 @@
 import { DiscountInput, discountValue, type DiscountMode } from '../components/DiscountInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownCircle, ArrowUpCircle, Banknote, BarChart3, Camera, CreditCard, FileDown, History, Lock, Minus, Plus, Printer, QrCode,
+  ArrowDownCircle, ArrowUpCircle, Banknote, BarChart3, CheckCircle2, Loader2, Settings2, Camera, CreditCard, FileDown, History, Lock, Minus, Plus, Printer, QrCode,
   Receipt, ScanLine, Search, ShoppingCart, Ticket, Trash2, Undo2, UserRound, Wallet, X,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { brl, fmtDateTime, num } from '../lib/format'
-import { useClientOptions } from '../lib/hooks'
+import { useClientOptions, usePeople } from '../lib/hooks'
 import { beep, useBarcodeScanner } from '../lib/useScanner'
 import { receiptPdf } from '../lib/pdf'
 import { saveFile } from '../lib/download'
@@ -16,6 +16,10 @@ import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Sel
 import { BarcodeScanner, cameraAvailable } from '../components/BarcodeScanner'
 import { productCode, useProducts, type Product } from './Stock'
 import { BILLS, useCashSettings } from '../lib/cash'
+import { CARD_BRAND, INFINITETAP_STORE, feeOf, infiniteTapLink, usePosSettings, type Machine } from '../lib/pos'
+import { printHtml, receiptHtml, type ReceiptData } from '../lib/receipt'
+import { PosSettingsModal } from '../components/PosSettingsModal'
+import { api } from '../lib/api'
 import { StoreCreditsModal, VALIDITY, VoucherCard, type CreditLookup, type StoreCredit } from '../components/StoreCredit'
 
 type Method = 'dinheiro' | 'pix' | 'credito' | 'debito' | 'fiado' | 'vale' | 'outro'
@@ -31,15 +35,105 @@ export const METHOD: Record<Method, { label: string; icon: typeof Banknote }> = 
 
 interface Session { id: string; number: number; status: 'open' | 'closed'; opened_at: string; opening_amount: number }
 interface CartItem { key: string; product_id: string | null; description: string; qty: number; unit_price: number; discount: number; stock?: number; code?: string }
-interface Pay { method: Method; amount: string; code?: string; info?: CreditLookup | null }
+interface Pay { method: Method; amount: string; code?: string; info?: CreditLookup | null; machine?: string; installments?: number; auth?: string; card?: CardPay | null; tap?: { nsu: string; aut?: string; brand?: string } | null }
+const paidRow = (p: Pay) => p.card?.status === 'processed' || !!p.tap
+interface CardPay { id: string; status: string; amount: number; method: string; installments: number; card_brand: string | null; card_last4: string | null; authorization_code: string | null; error: string | null }
 interface Summary {
   summary: { sales_count: number; sales_total: number; by_method: Partial<Record<Method, number>>; change: number; supplies: number; withdrawals: number; refunds_cash: number; session: Session & { counted_amount?: number; expected_amount?: number } }
   expected_cash: number
 }
 interface Sale {
   id: string; number: number; total: number; subtotal: number; discount: number; change_amount: number; status: 'completed' | 'cancelled'
-  payments: { method: Method; amount: number; code?: string }[]; created_at: string; client_id: string | null; seller_id: string | null; cancel_reason: string | null
+  payments: { method: Method; amount: number; code?: string; nsu?: string; machine_name?: string; installments?: number; auth?: string; card_brand?: string; card_last4?: string; fee?: number }[]; created_at: string; client_id: string | null; seller_id: string | null; cancel_reason: string | null
   items?: { id: string; description: string; qty: number; unit_price: number; total: number; returned_qty: number; product_id: string | null }[]
+}
+
+
+const isCardish = (m: string) => m === 'credito' || m === 'debito' || m === 'pix'
+
+/** Linha de pagamento no cupom: forma + maquininha, parcelas, cartão e autorização. */
+function payLine(p: Sale['payments'][number]) {
+  const detail = [p.machine_name, p.installments && p.installments > 1 ? `${p.installments}x` : '', p.card_brand ? `${CARD_BRAND[p.card_brand] ?? p.card_brand}${p.card_last4 ? ` final ${p.card_last4}` : ''}` : '', p.auth ? `aut. ${p.auth}` : '', p.code ? `vale ${p.code}` : '']
+    .filter(Boolean).join(' · ')
+  return { label: METHOD[p.method]?.label ?? p.method, amount: Number(p.amount), detail: detail || undefined }
+}
+
+/** Monta e imprime o cupom da venda (busca os dados da empresa na hora). */
+export async function printSaleReceipt(sale: Sale, tenantId: string, cfg: ReturnType<typeof usePosSettings>['receipt'], clientName?: string | null, sellerName?: string | null) {
+  const { data: c } = await supabase.from('tenants').select('name, document, phone, address, logo').eq('id', tenantId).maybeSingle()
+  const data: ReceiptData = {
+    company: (c ?? { name: '' }) as ReceiptData['company'], number: sale.number, created_at: sale.created_at, status: sale.status,
+    items: (sale.items ?? []).map((i) => ({ description: i.description, qty: Number(i.qty), unit_price: Number(i.unit_price), total: Number(i.total), returned_qty: Number(i.returned_qty) })),
+    subtotal: Number(sale.subtotal ?? sale.total), discount: Number(sale.discount ?? 0), total: Number(sale.total), change: Number(sale.change_amount ?? 0),
+    payments: sale.payments.map(payLine), client: clientName, seller: sellerName,
+  }
+  return printHtml(receiptHtml(data, cfg))
+}
+
+/** Cobrança na maquininha Mercado Pago Point: envia o valor e espera a aprovação. */
+function PointChargeModal({ sessionId, machine, method, amount, installments, onPaid, onClose }: {
+  sessionId: string; machine: Machine; method: Method; amount: number; installments: number; onPaid: (c: CardPay) => void; onClose: () => void
+}) {
+  const { current } = useAuth()
+  const [pay, setPay] = useState<CardPay | null>(null)
+  const [err, setErr] = useState('')
+  const [tries, setTries] = useState(0)
+  const done = useRef(false)
+  const mpMethod = method === 'debito' ? 'debit_card' : method === 'pix' ? 'qr' : 'credit_card'
+
+  useEffect(() => {
+    if (!current) return
+    let alive = true, timer: ReturnType<typeof setTimeout> | undefined
+    setErr(''); setPay(null); done.current = false
+    const base = `/api/tenants/${current.tenant.id}/pos/card-payments`
+    const poll = async (id: string) => {
+      try {
+        const r = await api<CardPay>(`${base}/${id}`)
+        if (!alive) return
+        setPay(r)
+        if (r.status === 'processed') { done.current = true; onPaid(r); return }
+        if (['failed', 'canceled', 'expired', 'error', 'action_required', 'refunded'].includes(r.status)) return
+      } catch { /* rede instável: tenta de novo */ }
+      if (alive) timer = setTimeout(() => poll(id), 2500)
+    }
+    api<CardPay>(base, { method: 'POST', body: JSON.stringify({ session_id: sessionId, machine_id: machine.id, amount, method: mpMethod, installments }) })
+      .then((r) => { if (!alive) return; setPay(r); timer = setTimeout(() => poll(r.id), 2000) })
+      .catch((e) => alive && setErr((e as Error).message))
+    return () => { alive = false; if (timer) clearTimeout(timer) }
+  }, [current, sessionId, machine.id, amount, mpMethod, installments, tries]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function cancel() {
+    if (pay && current && !done.current && ['pending', 'created', 'at_terminal'].includes(pay.status)) {
+      try { setPay(await api<CardPay>(`/api/tenants/${current.tenant.id}/pos/card-payments/${pay.id}/cancel`, { method: 'POST' })) } catch (e) { setErr((e as Error).message); return }
+    }
+    onClose()
+  }
+
+  const st = pay?.status
+  const waiting = !err && (!st || ['pending', 'created', 'at_terminal'].includes(st))
+  const FAIL: Record<string, string> = { failed: 'Pagamento recusado', canceled: 'Cobrança cancelada', expired: 'A cobrança expirou na maquininha', error: 'Não foi possível enviar', action_required: 'Confira o resultado na maquininha', refunded: 'Pagamento estornado' }
+  return (
+    <Modal open title={`${machine.name}`} onClose={cancel}>
+      <div className="flex flex-col items-center gap-3 py-2 text-center" data-testid="point-modal">
+        <p className="text-3xl font-bold">{brl(amount)}</p>
+        <p className="text-sm text-slate-500">{METHOD[method].label}{method === 'credito' && installments > 1 ? ` em ${installments}x` : ''}</p>
+        {waiting && (
+          <>
+            <Loader2 size={36} className="animate-spin text-brand-600" />
+            <p className="font-medium" data-testid="point-status">{st === 'at_terminal' ? 'Na maquininha: peça para o cliente aproximar, inserir ou passar o cartão' : 'Enviando para a maquininha…'}</p>
+          </>
+        )}
+        {st === 'processed' && <p className="flex items-center gap-2 font-semibold text-emerald-700"><CheckCircle2 size={20} /> Aprovado</p>}
+        {!waiting && st && st !== 'processed' && <Alert>{FAIL[st] ?? st}{pay?.error ? ` (${pay.error})` : ''}</Alert>}
+        {err && <Alert>{err}</Alert>}
+        <div className="flex gap-2">
+          {!waiting && st !== 'processed' && <Button onClick={() => setTries((t) => t + 1)} data-testid="point-retry">Tentar de novo</Button>}
+          <Button variant="secondary" onClick={cancel} data-testid="point-cancel">{waiting ? 'Cancelar cobrança' : 'Fechar'}</Button>
+        </div>
+        <p className="text-xs text-slate-400">A venda só pode ser finalizada com o pagamento aprovado.</p>
+      </div>
+    </Modal>
+  )
 }
 
 const lineTotal = (i: CartItem) => Math.max(0, Math.round((i.qty * i.unit_price - i.discount) * 100) / 100)
@@ -99,7 +193,7 @@ export default function Pos() {
 }
 
 function Register({ session, onClosed }: { session: Session; onClosed: () => void }) {
-  const { current, perm } = useAuth()
+  const { current, perm, profile, can } = useAuth()
   const { list: products, reload: reloadProducts } = useProducts()
   const { clients } = useClientOptions()
   const [cart, setCart] = useState<CartItem[]>([])
@@ -115,6 +209,9 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   const [receipt, setReceipt] = useState<Sale | null>(null)
   const [modal, setModal] = useState<'move' | 'close' | 'history' | 'credits' | null>(null)
   const [clientCredits, setClientCredits] = useState<StoreCredit[]>([])
+  const pos = usePosSettings()
+  const [point, setPoint] = useState<number | null>(null)
+  const [posCfg, setPosCfg] = useState(false)
   const [lookupErr, setLookupErr] = useState<Record<number, string>>({})
   const [avulso, setAvulso] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -150,7 +247,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q || !products) return []
-    return products.filter((p) => p.active && (p.name.toLowerCase().includes(q) || p.barcode?.includes(q) || p.sku?.toLowerCase().includes(q) || productCode(p.number).toLowerCase() === q)).slice(0, 8)
+    return products.filter((p) => p.active && (p.name.toLowerCase().includes(q) || p.barcode?.includes(q) || p.sku?.toLowerCase().includes(q) || productCode(p.number).toLowerCase() === q || (p.brand ?? '').toLowerCase().includes(q))).slice(0, 8)
   }, [search, products])
 
   function onSearchEnter() {
@@ -174,6 +271,46 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   }, [current, clientId])
 
   const money = (v: number) => (v ? v.toFixed(2).replace('.', ',') : '')
+  const defaultMachine = (m: Method) => (m === 'pix' ? undefined : pos.machines[0]?.id)
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  /** InfiniteTap: guarda a venda em andamento e abre o app da InfinitePay com o valor. */
+  function startTap(idx: number) {
+    const p = pays[idx]
+    const mach = pos.machines.find((m) => m.id === p.machine)
+    if (!mach) return
+    const orderId = `zh${Date.now().toString(36)}${rid().slice(0, 6)}`
+    try {
+      localStorage.setItem(INFINITETAP_STORE, JSON.stringify({ orderId, idx, session: session.id, cart, pays, clientId, discount, discMode, due, ts: Date.now() }))
+    } catch { return setMsg({ kind: 'error', text: 'O navegador não deixou guardar a venda. Saia do modo anônimo e tente de novo.' }) }
+    const link = infiniteTapLink({
+      amountCents: Math.round(num(p.amount) * 100), method: p.method === 'debito' ? 'debit' : 'credit', installments: p.installments || 1, orderId,
+      resultUrl: `${window.location.origin}/vendas?infinitetap=1`, handle: mach.handle,
+    })
+    ;(window as unknown as { __lastDeeplink?: string }).__lastDeeplink = link
+    setMsg({ kind: 'info', text: 'Abrindo o app da InfinitePay… Depois do pagamento você volta para esta venda.' })
+    window.location.href = link
+  }
+
+  // volta do app da InfinitePay: recupera a venda e marca o pagamento
+  useEffect(() => {
+    const q = new URLSearchParams(location.search)
+    if (!q.get('infinitetap')) return
+    let saved: { orderId: string; idx: number; session: string; cart: CartItem[]; pays: Pay[]; clientId: string; discount: string; discMode: DiscountMode; due: string; ts: number } | null = null
+    try { saved = JSON.parse(localStorage.getItem(INFINITETAP_STORE) || 'null') } catch { saved = null }
+    navigate('/vendas', { replace: true })
+    if (!saved || saved.session !== session.id || saved.orderId !== q.get('order_id') || Date.now() - saved.ts > 2 * 3600_000) {
+      setMsg({ kind: 'error', text: 'Não encontramos a venda deste pagamento no InfinitePay. Confira no app da InfinitePay se ele foi aprovado e registre a venda com "Sem maquininha".' })
+      return
+    }
+    try { localStorage.removeItem(INFINITETAP_STORE) } catch { /* ignora */ }
+    const nsu = q.get('nsu'), ok = !!nsu && !q.get('warning')
+    payTouched.current = true
+    setCart(saved.cart); setClientId(saved.clientId); setDiscount(saved.discount); setDiscMode(saved.discMode); setDue(saved.due)
+    setPays(saved.pays.map((x, j) => (j === saved!.idx && ok ? { ...x, tap: { nsu: nsu!, aut: q.get('aut') || undefined, brand: (q.get('card_brand') || '').toLowerCase() || undefined } } : x)))
+    setMsg(ok ? { kind: 'success', text: 'Pagamento aprovado no InfiniteTap. Confira e finalize a venda.' } : { kind: 'error', text: `O pagamento no InfiniteTap não foi concluído${q.get('warning') ? ` (${q.get('warning')})` : ''}. Tente de novo ou escolha outra forma.` })
+  }, [location.search]) // eslint-disable-line react-hooks/exhaustive-deps
   /** valor que o vale cobre: o saldo dele, até o que falta pagar sem contar a própria linha */
   const coverFor = (idx: number, balance: number, list = pays) => {
     const others = list.reduce((s, p, j) => s + (j === idx ? 0 : num(p.amount)), 0)
@@ -227,6 +364,11 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     if (change > cashPaid + 0.001) return setMsg({ kind: 'error', text: 'Troco só pode sair de pagamento em dinheiro.' })
     if (hasFiado && !clientId) return setMsg({ kind: 'error', text: 'Venda a prazo precisa de um cliente.' })
     for (const p of pays) {
+      const mach = pos.machines.find((m) => m.id === p.machine)
+      if (isCardish(p.method) && (mach?.kind === 'mp_point' || (mach?.kind === 'infinitetap' && p.method !== 'pix')) && !paidRow(p) && num(p.amount) > 0)
+        return setMsg({ kind: 'error', text: `Cobre ${brl(num(p.amount))} na maquininha ${mach.name} antes de finalizar (ou escolha "Sem maquininha" se já passou o cartão nela).` })
+    }
+    for (const p of pays) {
       if (p.method !== 'vale' || num(p.amount) <= 0) continue
       if (!p.info || !p.code) return setMsg({ kind: 'error', text: 'Busque o código do vale-compra antes de finalizar.' })
       if (num(p.amount) > Number(p.info.balance) + 0.001) return setMsg({ kind: 'error', text: `O vale ${p.code} tem só ${brl(Number(p.info.balance))} de saldo.` })
@@ -235,13 +377,18 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     const { data, error } = await supabase.rpc('create_sale', {
       p_tenant: current.tenant.id, p_session: session.id, p_client: clientId || null,
       p_items: cart.map((i) => ({ product_id: i.product_id, description: i.description, qty: i.qty, unit_price: i.unit_price, discount: i.discount })),
-      p_payments: pays.filter((p) => num(p.amount) > 0).map((p) => (p.method === 'vale' ? { method: p.method, amount: num(p.amount), code: p.code } : { method: p.method, amount: num(p.amount) })),
+      p_payments: pays.filter((p) => num(p.amount) > 0).map((p) => (p.method === 'vale' ? { method: p.method, amount: num(p.amount), code: p.code }
+        : p.card?.status === 'processed' ? { method: p.method, amount: num(p.amount), card_payment_id: p.card.id }
+        : p.tap ? { method: p.method, amount: num(p.amount), machine: p.machine, installments: p.method === 'credito' ? p.installments || 1 : null, auth: p.tap.aut || null, nsu: p.tap.nsu, card_brand: p.tap.brand || null }
+        : { method: p.method, amount: num(p.amount), machine: isCardish(p.method) ? p.machine || null : null, installments: p.method === 'credito' ? p.installments || 1 : null, auth: isCardish(p.method) ? p.auth || null : null })),
       p_discount: discountBrl, p_notes: null, p_due: hasFiado && due ? due : null,
     })
     setBusy(false)
     if (error) return setMsg({ kind: 'error', text: error.message })
     const sale = data as Sale
-    setReceipt({ ...sale, items: cart.map((i) => ({ id: i.key, description: i.description, qty: i.qty, unit_price: i.unit_price, total: lineTotal(i), returned_qty: 0, product_id: i.product_id })) })
+    const full = { ...sale, items: cart.map((i) => ({ id: i.key, description: i.description, qty: i.qty, unit_price: i.unit_price, total: lineTotal(i), returned_qty: 0, product_id: i.product_id })) }
+    setReceipt(full)
+    if (pos.receipt.auto_print && current) printSaleReceipt(full, current.tenant.id, pos.receipt, clients.find((c) => c.id === full.client_id)?.name, profile?.full_name)
     reset()
     reloadProducts()
   }
@@ -257,6 +404,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setModal('history')} data-testid="pos-history"><History size={16} /> Vendas e devoluções</Button>
             <Button variant="secondary" onClick={() => setModal('credits')} data-testid="pos-credits"><Ticket size={16} /> Vales</Button>
+            {can('owner', 'admin') && <Button variant="secondary" onClick={() => setPosCfg(true)} data-testid="pos-settings-open"><Settings2 size={16} /> Maquininhas e cupom</Button>}
             {perm('reports') !== 'none' && <Link to="/vendas/relatorio" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium hover:bg-slate-50" data-testid="pos-report"><BarChart3 size={16} /> Relatório</Link>}
             <Button variant="secondary" onClick={() => setModal('move')}><ArrowDownCircle size={16} /> Sangria / suprimento</Button>
             <Button variant="secondary" onClick={() => setModal('close')} data-testid="pos-close-open"><Lock size={16} /> Fechar caixa</Button>
@@ -278,7 +426,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
                     <button key={p.id} type="button" onClick={() => { add(p); setSearch(''); searchRef.current?.focus() }}
                       className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-slate-50">
                       {p.image ? <img src={p.image} alt="" className="h-8 w-8 rounded object-cover" /> : <span className="h-8 w-8 rounded bg-slate-100" />}
-                      <span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="text-xs text-slate-500">{p.barcode ?? productCode(p.number)} · estoque {qtyFmt(p.stock_qty)}</span></span>
+                      <span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="text-xs text-slate-500">{p.barcode ?? productCode(p.number)}{p.brand ? ` · ${p.brand}` : ''} · estoque {qtyFmt(p.stock_qty)}</span></span>
                       <span className="font-semibold">{brl(Number(p.price))}</span>
                     </button>
                   ))}
@@ -353,12 +501,52 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
             {pays.map((p, idx) => (
               <div key={idx} className="flex flex-col gap-1.5">
               <div className="flex gap-2">
-                <Select value={p.method} onChange={(e) => { const m = e.target.value as Method; if (m === 'vale') payTouched.current = true; setLookupErr((er) => ({ ...er, [idx]: '' })); setPays((ps) => ps.map((x, j) => (j === idx ? (m === 'vale' ? { method: m, amount: '', code: '', info: null } : { method: m, amount: x.method === 'vale' ? money(coverFor(idx, Infinity, ps)) : x.amount }) : x))) }} aria-label="Forma de pagamento" data-testid={`pos-method-${idx}`}>
+                <Select value={p.method} disabled={paidRow(p)} onChange={(e) => { const m = e.target.value as Method; if (m === 'vale') payTouched.current = true; setLookupErr((er) => ({ ...er, [idx]: '' })); setPays((ps) => ps.map((x, j) => (j === idx ? (m === 'vale' ? { method: m, amount: '', code: '', info: null } : { method: m, amount: x.method === 'vale' ? money(coverFor(idx, Infinity, ps)) : x.amount, machine: isCardish(m) ? defaultMachine(m) : undefined, installments: 1 }) : x))) }} aria-label="Forma de pagamento" data-testid={`pos-method-${idx}`}>
                   {Object.entries(METHOD).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </Select>
-                <Input className="w-28 text-right" inputMode="decimal" value={p.amount} onChange={(e) => { payTouched.current = true; setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, amount: e.target.value } : x))) }} aria-label="Valor" data-testid={`pos-amount-${idx}`} />
-                {pays.length > 1 && <button className="text-slate-400 hover:text-red-600" aria-label="Remover forma" onClick={() => { setLookupErr({}); setPays((ps) => ps.filter((_, j) => j !== idx)) }}><X size={16} /></button>}
+                <Input className="w-28 text-right" inputMode="decimal" value={p.amount} disabled={paidRow(p)} onChange={(e) => { payTouched.current = true; setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, amount: e.target.value } : x))) }} aria-label="Valor" data-testid={`pos-amount-${idx}`} />
+                {pays.length > 1 && !paidRow(p) && <button className="text-slate-400 hover:text-red-600" aria-label="Remover forma" onClick={() => { setLookupErr({}); setPays((ps) => ps.filter((_, j) => j !== idx)) }}><X size={16} /></button>}
               </div>
+              {isCardish(p.method) && pos.machines.length > 0 && (() => {
+                const mach = pos.machines.find((m) => m.id === p.machine)
+                const fee = feeOf(mach, p.method, p.installments || 1, num(p.amount))
+                const set = (v: Partial<Pay>) => setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, ...v } : x)))
+                if (p.tap) return (
+                  <div className="flex items-center gap-2 rounded-lg bg-emerald-50 px-2.5 py-2 text-xs text-emerald-800" data-testid={`pos-tap-ok-${idx}`}>
+                    <CheckCircle2 size={15} /> Aprovado no InfiniteTap{p.tap.brand ? ` · ${CARD_BRAND[p.tap.brand] ?? p.tap.brand}` : ''}{(p.installments || 1) > 1 ? ` · ${p.installments}x` : ''}{p.tap.aut ? ` · aut. ${p.tap.aut}` : ''}
+                  </div>
+                )
+                if (p.card?.status === 'processed') return (
+                  <div className="flex items-center gap-2 rounded-lg bg-emerald-50 px-2.5 py-2 text-xs text-emerald-800" data-testid={`pos-card-ok-${idx}`}>
+                    <CheckCircle2 size={15} /> Aprovado na {mach?.name ?? 'maquininha'}{p.card.card_brand ? ` · ${CARD_BRAND[p.card.card_brand] ?? p.card.card_brand}` : ''}{p.card.card_last4 ? ` final ${p.card.card_last4}` : ''}{p.card.installments > 1 ? ` · ${p.card.installments}x` : ''}{p.card.authorization_code ? ` · aut. ${p.card.authorization_code}` : ''}
+                  </div>
+                )
+                return (
+                  <div className="flex flex-col gap-1.5 rounded-lg bg-slate-50 p-2" data-testid={`pos-machine-box-${idx}`}>
+                    <div className="flex gap-2">
+                      <Select value={p.machine ?? ''} onChange={(e) => set({ machine: e.target.value || undefined, installments: 1 })} aria-label="Maquininha" data-testid={`pos-machine-${idx}`}>
+                        {p.method === 'pix' && <option value="">Pix direto (sem maquininha)</option>}
+                        {p.method !== 'pix' && <option value="">Sem maquininha</option>}
+                        {pos.machines.map((m) => <option key={m.id} value={m.id}>{m.name}{m.kind !== 'manual' ? ' (integrada)' : ''}</option>)}
+                      </Select>
+                      {p.method === 'credito' && mach && (
+                        <Select value={p.installments || 1} onChange={(e) => set({ installments: Number(e.target.value) })} className="w-24" aria-label="Parcelas" data-testid={`pos-installments-${idx}`}>
+                          {Array.from({ length: mach.max_installments || 1 }, (_, k) => k + 1).map((n) => <option key={n} value={n}>{n}x</option>)}
+                        </Select>
+                      )}
+                    </div>
+                    {mach?.kind === 'infinitetap' ? (
+                      p.method === 'pix' ? <p className="text-xs text-amber-700">O InfiniteTap aceita só crédito e débito. Para Pix, escolha "Pix direto".</p>
+                        : <Button type="button" onClick={() => startTap(idx)} disabled={num(p.amount) < 1} data-testid={`pos-tap-${idx}`}><CreditCard size={16} /> Cobrar {brl(num(p.amount))} no InfiniteTap</Button>
+                    ) : mach?.kind === 'mp_point' ? (
+                      <Button type="button" onClick={() => setPoint(idx)} disabled={num(p.amount) <= 0} data-testid={`pos-point-${idx}`}><CreditCard size={16} /> Cobrar {brl(num(p.amount))} na maquininha</Button>
+                    ) : mach ? (
+                      <Input placeholder="Código de autorização / NSU (opcional)" value={p.auth ?? ''} maxLength={40} onChange={(e) => set({ auth: e.target.value })} data-testid={`pos-auth-${idx}`} />
+                    ) : null}
+                    {fee > 0 && <p className="text-[11px] text-slate-500" data-testid={`pos-fee-${idx}`}>Taxa estimada da maquininha: {brl(fee)} · você recebe {brl(num(p.amount) - fee)}</p>}
+                  </div>
+                )
+              })()}
               {p.method === 'vale' && (
                 <div className="rounded-lg bg-emerald-50/60 p-2" data-testid={`pos-vale-${idx}`}>
                   <div className="flex gap-2">
@@ -397,6 +585,11 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
       {avulso && <AvulsoModal onClose={() => setAvulso(false)} onAdd={(i) => { setCart((c) => [...c, i]); setAvulso(false) }} />}
       {receipt && <SaleReceipt sale={receipt} clientName={clients.find((c) => c.id === receipt.client_id)?.name} onClose={() => setReceipt(null)} />}
       {modal === 'credits' && <StoreCreditsModal onClose={() => setModal(null)} />}
+      {posCfg && <PosSettingsModal onClose={() => setPosCfg(false)} />}
+      {point != null && pays[point] && (
+        <PointChargeModal sessionId={session.id} machine={pos.machines.find((m) => m.id === pays[point].machine)!} method={pays[point].method} amount={num(pays[point].amount)} installments={pays[point].installments || 1}
+          onPaid={(c) => { const i = point; setPays((ps) => ps.map((x, j) => (j === i ? { ...x, card: c } : x))); setPoint(null) }} onClose={() => setPoint(null)} />
+      )}
       {modal === 'move' && <CashMoveModal session={session} onClose={() => setModal(null)} />}
       {modal === 'close' && <CloseCashModal session={session} onClose={() => setModal(null)} onClosed={onClosed} />}
       {modal === 'history' && <SalesHistory session={session} onClose={() => { setModal(null); reloadProducts() }} />}
@@ -421,7 +614,8 @@ function AvulsoModal({ onClose, onAdd }: { onClose: () => void; onAdd: (i: CartI
 }
 
 function SaleReceipt({ sale, clientName, onClose }: { sale: Sale; clientName?: string; onClose: () => void }) {
-  const { current } = useAuth()
+  const { current, profile } = useAuth()
+  const posCfg = usePosSettings()
   const [pdfBusy, setPdfBusy] = useState(false)
   const [note, setNote] = useState('')
   async function pdf() {
@@ -440,8 +634,10 @@ function SaleReceipt({ sale, clientName, onClose }: { sale: Sale; clientName?: s
     await saveFile(`venda-${sale.number}.pdf`, blob)
     setPdfBusy(false)
   }
-  function print() {
-    try { window.print() } catch { setNote('A impressão foi bloqueada nesta visualização. Use "Baixar PDF".') }
+  async function print() {
+    if (!current) return
+    const ok = await printSaleReceipt(sale, current.tenant.id, posCfg.receipt, clientName, profile?.full_name)
+    if (!ok) setNote('A impressão foi bloqueada nesta visualização. Use "Baixar PDF".')
   }
   return (
     <Modal open title={`Venda nº ${sale.number} concluída`} onClose={onClose}>
@@ -455,13 +651,13 @@ function SaleReceipt({ sale, clientName, onClose }: { sale: Sale; clientName?: s
         </ul>
         {Number(sale.discount) > 0 && <div className="flex justify-between"><span>Desconto</span><span>- {brl(Number(sale.discount))}</span></div>}
         <div className="flex justify-between text-base font-bold"><span>Total</span><span>{brl(Number(sale.total))}</span></div>
-        {sale.payments.map((p, i) => <div key={i} className="flex justify-between text-slate-600"><span>{METHOD[p.method]?.label}{p.code ? ` ${p.code}` : ''}</span><span>{brl(Number(p.amount))}</span></div>)}
+        {sale.payments.map((p, i) => <div key={i} className="flex justify-between text-slate-600"><span>{METHOD[p.method]?.label}{payLine(p).detail ? ` · ${payLine(p).detail}` : ''}</span><span>{brl(Number(p.amount))}</span></div>)}
         {Number(sale.change_amount) > 0 && <div className="flex justify-between font-semibold"><span>Troco</span><span>{brl(Number(sale.change_amount))}</span></div>}
       </div>
       {note && <div className="no-print mt-3"><Alert kind="info">{note}</Alert></div>}
       <div className="no-print mt-4 grid grid-cols-3 gap-2">
         <Button variant="secondary" onClick={pdf} disabled={pdfBusy}><FileDown size={16} /> PDF</Button>
-        <Button variant="secondary" onClick={print}><Printer size={16} /> Imprimir</Button>
+        <Button variant="secondary" onClick={print} data-testid="pos-print"><Printer size={16} /> Imprimir cupom</Button>
         <Button onClick={onClose} data-testid="pos-next">Nova venda</Button>
       </div>
     </Modal>
@@ -684,6 +880,9 @@ function SalesHistory({ session, onClose }: { session: Session; onClose: () => v
 
 function SaleDetail({ sale, onClose }: { sale: Sale; onClose: (changed?: boolean) => void }) {
   const { clients } = useClientOptions()
+  const { current } = useAuth()
+  const posCfg = usePosSettings()
+  const { people } = usePeople()
   const [mode, setMode] = useState<'view' | 'cancel' | 'return'>('view')
   const [reason, setReason] = useState('')
   const [ret, setRet] = useState<Record<string, string>>({})
@@ -754,7 +953,8 @@ function SaleDetail({ sale, onClose }: { sale: Sale; onClose: (changed?: boolean
         ))}
       </ul>
       <div className="mb-1 flex justify-between font-semibold"><span>Total</span><span>{brl(Number(sale.total))}</span></div>
-      <div className="mb-3 text-xs text-slate-500">Pago com {sale.payments.map((p) => `${METHOD[p.method]?.label ?? p.method}${p.code ? ` ${p.code}` : ''} ${brl(Number(p.amount))}`).join(' + ')}</div>
+      <div className="mb-3 text-xs text-slate-500">Pago com {sale.payments.map((p) => `${METHOD[p.method]?.label ?? p.method}${payLine(p).detail ? ` (${payLine(p).detail})` : ''} ${brl(Number(p.amount))}`).join(' + ')}</div>
+      {mode === 'view' && <button onClick={() => current && printSaleReceipt(sale, current.tenant.id, posCfg.receipt, client?.name, people.find((x) => x.id === sale.seller_id)?.name)} className="mb-3 inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline" data-testid="sale-reprint"><Printer size={15} /> Imprimir cupom de novo</button>}
       {sale.status === 'cancelled' && <Alert kind="info">Cancelada{sale.cancel_reason ? `: ${sale.cancel_reason}` : ''}</Alert>}
       {err && <div className="mb-2"><Alert>{err}</Alert></div>}
       {sale.status === 'completed' && mode === 'view' && (
@@ -774,6 +974,7 @@ function SaleDetail({ sale, onClose }: { sale: Sale; onClose: (changed?: boolean
           <p className="text-xs text-slate-500">
             Os produtos voltam ao estoque.{' '}
             {cancelRefund === 'vale' ? 'O valor recebido continua no financeiro e fica guardado como crédito no vale.' : `O valor sai do financeiro e precisa ser devolvido à pessoa.${paidWithVale > 0 ? ` Os ${brl(paidWithVale)} pagos com vale voltam para o vale.` : ''}`}
+            {cancelRefund === 'estorno' && sale.payments.some((p) => isCardish(p.method) && p.machine_name) && <span className="mt-1 block font-medium text-amber-700">Pago no cartão: faça também o estorno na maquininha ({[...new Set(sale.payments.filter((p) => p.machine_name).map((p) => p.machine_name))].join(', ')}).</span>}
           </p>
           <Button variant="danger" disabled={!reason.trim()} loading={busy} onClick={cancel} data-testid="cancel-confirm">{cancelRefund === 'vale' ? 'Cancelar e gerar vale' : 'Cancelar e estornar'}</Button>
         </div>

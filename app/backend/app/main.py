@@ -14,6 +14,7 @@ from .config import PLAN_USER_LIMITS, get_settings
 from .permissions import get_role, require_platform_admin, require_tenant_admin
 from .nfse import router as nfse_router
 from .payments import router as payments_router
+from .card_machines import router as card_machines_router
 from .products import router as products_router
 from .public_api import router as public_api_router
 from .ai import router as ai_router
@@ -36,6 +37,7 @@ app = FastAPI(title=os.getenv("APP_NAME", "Zeferius Hub") + " API", version="0.2
 app.add_middleware(runtime.DynamicCORS)  # domínios do .env + os cadastrados em Admin → Ambiente
 app.include_router(nfse_router)
 app.include_router(payments_router)
+app.include_router(card_machines_router)
 app.include_router(products_router)
 app.include_router(public_api_router)
 app.include_router(workers.router)

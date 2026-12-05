@@ -44,6 +44,7 @@ export default function Stock() {
   const { list, reload } = useProducts()
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
+  const [brand, setBrand] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [editing, setEditing] = useState<Product | { barcode?: string } | null>(null)
   const [moving, setMoving] = useState<{ p: Product; kind: 'in' | 'out' | 'adjust' } | null>(null)
@@ -56,11 +57,14 @@ export default function Stock() {
 
   const all = list ?? []
   const categories = useMemo(() => [...new Set(all.map((p) => p.category).filter(Boolean) as string[])].sort(), [all])
+  // marcas sem diferenciar maiúsculas ("Nike" e "NIKE" viram uma só)
+  const brands = useMemo(() => { const m = new Map<string, string>(); for (const p of all) { const b = p.brand?.trim(); if (b && !m.has(b.toLowerCase())) m.set(b.toLowerCase(), b) } return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR')) }, [all])
   const visible = all.filter((p) => {
     if (filter === 'inactive' ? p.active : !p.active) return false
     if (filter === 'low' && !(p.stock_qty <= p.min_stock && p.min_stock > 0)) return false
     if (filter === 'zero' && p.stock_qty > 0) return false
     if (category && p.category !== category) return false
+    if (brand && (brand === '__none' ? !!p.brand?.trim() : p.brand?.trim().toLowerCase() !== brand.toLowerCase())) return false
     const t = q.trim().toLowerCase()
     return !t || p.name.toLowerCase().includes(t) || p.barcode === t || (p.sku ?? '').toLowerCase().includes(t) || productCode(p.number).toLowerCase() === t || (p.brand ?? '').toLowerCase().includes(t)
   })
@@ -159,6 +163,13 @@ export default function Stock() {
           <option value="">Todas as categorias</option>
           {categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </Select>
+        {brands.length > 0 && (
+          <Select value={brand} onChange={(e) => setBrand(e.target.value)} className="sm:w-48" aria-label="Marca" data-testid="stock-brand-filter">
+            <option value="">Todas as marcas</option>
+            {brands.map((b) => <option key={b} value={b}>{b}</option>)}
+            <option value="__none">Sem marca</option>
+          </Select>
+        )}
       </div>
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {([['all', 'Ativos'], ['low', 'Abaixo do mínimo'], ['zero', 'Sem estoque'], ['inactive', 'Inativos']] as [Filter, string][]).map(([k, l]) => (
@@ -187,7 +198,7 @@ export default function Stock() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{p.name}</span>
                   <span className="block truncate text-xs text-slate-500">
-                    {[productCode(p.number), p.category, ...Object.values(p.attributes ?? {}).filter(Boolean)].filter(Boolean).join(' · ')}
+                    {[productCode(p.number), p.brand, p.category, ...Object.values(p.attributes ?? {}).filter(Boolean)].filter(Boolean).join(' · ')}
                   </span>
                   {p.barcode && <span className="block font-mono text-[11px] text-slate-400">{p.barcode}</span>}
                 </span>
@@ -206,7 +217,7 @@ export default function Stock() {
         </Card>
       )}
 
-      {editing && <ProductEditor product={'id' in editing ? editing as Product : null} preset={'id' in editing ? undefined : editing} categories={categories} readOnly={!canEdit}
+      {editing && <ProductEditor product={'id' in editing ? editing as Product : null} preset={'id' in editing ? undefined : editing} categories={categories} brands={brands} readOnly={!canEdit}
         onClose={(c) => { setEditing(null); if (c) reload() }} />}
       {moving && <MoveModal product={moving.p} kind={moving.kind} onClose={(c) => { setMoving(null); if (c) reload() }} />}
       {history && <HistoryModal product={history} onClose={() => setHistory(null)} />}
@@ -223,8 +234,8 @@ export default function Stock() {
 }
 
 // ------------------------------------------------------------------ cadastro de produto
-function ProductEditor({ product, preset, categories, readOnly, onClose }: {
-  product: Product | null; preset?: { barcode?: string }; categories: string[]; readOnly: boolean; onClose: (changed?: boolean) => void
+function ProductEditor({ product, preset, categories, brands = [], readOnly, onClose }: {
+  product: Product | null; preset?: { barcode?: string }; categories: string[]; brands?: string[]; readOnly: boolean; onClose: (changed?: boolean) => void
 }) {
   const { current, segment } = useAuth()
   const [f, setF] = useState({
@@ -334,7 +345,10 @@ function ProductEditor({ product, preset, categories, readOnly, onClose }: {
               <Input list="product-categories" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} />
               <datalist id="product-categories">{suggestions.map((c) => <option key={c} value={c} />)}</datalist>
             </Field>
-            <Field label="Marca"><Input value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} /></Field>
+            <Field label="Marca">
+              <Input list="product-brands" value={f.brand} maxLength={80} onChange={(e) => setF({ ...f, brand: e.target.value })} placeholder="Ex.: Nike, Tramontina" data-testid="product-brand" />
+              <datalist id="product-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>
+            </Field>
             <Field label="Unidade">
               <Select value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })}>
                 {['un', 'par', 'cx', 'pct', 'kg', 'g', 'm', 'cm', 'l', 'ml', 'kit'].map((u) => <option key={u} value={u}>{u}</option>)}
