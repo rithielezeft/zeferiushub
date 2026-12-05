@@ -67,7 +67,7 @@ export async function printSaleReceipt(sale: Sale, tenantId: string, cfg: Return
     subtotal: Number(sale.subtotal ?? sale.total), discount: Number(sale.discount ?? 0), total: Number(sale.total), change: Number(sale.change_amount ?? 0),
     payments: sale.payments.map(payLine), client: clientName, seller: sellerName,
   }
-  return printHtml(receiptHtml(data, cfg))
+  return printHtml(receiptHtml(data, cfg), cfg.paper)
 }
 
 /** Cobrança na maquininha Mercado Pago Point: envia o valor e espera a aprovação. */
