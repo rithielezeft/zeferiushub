@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { CashReport } from '../components/CashControl'
 import { ArrowDownCircle, ArrowUpCircle, Check, ChevronLeft, ChevronRight, Plus, QrCode, Trash2, Undo2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
@@ -33,11 +34,25 @@ const monthRange = (y: number, m: number) => {
   return [`${y}-${p(m + 1)}-01`, `${y}-${p(m + 1)}-${p(last)}`] as const
 }
 
+function FinanceTabs({ tab, setTab }: { tab: 'contas' | 'caixas'; setTab: (t: 'contas' | 'caixas') => void }) {
+  return (
+    <div className="mb-4 inline-flex rounded-xl bg-slate-200/70 p-1" role="tablist">
+      {([['contas', 'Contas a pagar e receber'], ['caixas', 'Caixas']] as const).map(([k, l]) => (
+        <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-testid={`fin-tab-${k}`}
+          className={`rounded-lg px-4 py-2 text-sm font-medium ${tab === k ? 'bg-white shadow-sm' : 'text-slate-600'}`}>{l}</button>
+      ))}
+    </div>
+  )
+}
+
 export default function Finance() {
   const { current, access } = useAuth()
   const { clients } = useClientOptions()
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients])
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const hasCash = access('sales') !== 'none' && access('sales') !== 'locked'
+  const tab: 'contas' | 'caixas' = hasCash && params.get('aba') === 'caixas' ? 'caixas' : 'contas'
+  const setTab = (t: 'contas' | 'caixas') => setParams(t === 'caixas' ? { aba: 'caixas' } : {}, { replace: true })
   const [kind, setKind] = useState<Kind>(params.get('tipo') === 'pagar' ? 'payable' : 'receivable')
   useEffect(() => { const t = params.get('tipo'); if (t) setKind(t === 'pagar' ? 'payable' : 'receivable') }, [params])
   const [ym, setYm] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
@@ -79,6 +94,14 @@ export default function Finance() {
   const canCharge = useCanCharge(false)
   const [charging, setCharging] = useState<Entry | null>(null)
 
+  if (tab === 'caixas') return (
+    <>
+      <PageHeader title="Financeiro" subtitle="Caixas abertos e fechados, falta e sobra" />
+      <FinanceTabs tab={tab} setTab={setTab} />
+      <CashReport />
+    </>
+  )
+
   async function togglePaid(r: Entry) {
     setError('')
     const { error } = await supabase.from('financial_entries').update({ paid_at: r.paid_at ? null : new Date().toISOString() }).eq('id', r.id)
@@ -96,6 +119,7 @@ export default function Finance() {
         subtitle="Contas a receber e a pagar"
         action={access('finance') === 'edit' && <Button onClick={() => setEditing('new')} className="w-full sm:w-auto"><Plus size={18} /> Novo lançamento</Button>}
       />
+      {hasCash && <FinanceTabs tab={tab} setTab={setTab} />}
       {error && <div className="mb-3"><Alert>{error}</Alert></div>}
 
       <div className="mb-3 flex items-center justify-between">

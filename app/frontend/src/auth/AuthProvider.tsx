@@ -60,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle(),
       supabase
         .from('memberships')
-        .select('role, permissions, is_technician, tenant:tenants(id,name,plan,status,trial_ends_at,plan_paid_until,protected,segment,logo,extra_segments,module_overrides,page_settings)')
+        .select('role, permissions, is_technician, tenant:tenants(id,name,plan,status,trial_ends_at,plan_paid_until,protected,segment,logo,extra_segments,module_overrides,page_settings,cash_settings)')
         .eq('user_id', s.user.id)
         .order('created_at'),
     ])

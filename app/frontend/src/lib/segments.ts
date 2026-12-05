@@ -51,6 +51,12 @@ export interface Segment {
 export type ModuleKey = 'clients' | 'quotes' | 'orders' | 'contracts' | 'agenda' | 'finance' | 'stock' | 'sales' | 'chat'
 export const ALL_MODULES: ModuleKey[] = ['clients', 'orders', 'quotes', 'contracts', 'agenda', 'finance', 'stock', 'sales', 'chat']
 const RETAIL_MODULES: ModuleKey[] = ['clients', 'sales', 'stock', 'finance', 'chat']
+// serviço em campo (vai até o cliente): sem frente de caixa por padrão
+const FIELD_MODULES: ModuleKey[] = ['clients', 'orders', 'quotes', 'agenda', 'contracts', 'stock', 'finance', 'chat']
+// provedor: contratos/planos, instalação e suporte; sem orçamento nem caixa
+const ISP_MODULES: ModuleKey[] = ['clients', 'orders', 'agenda', 'contracts', 'stock', 'finance', 'chat']
+// assistência técnica: bancada + balcão (acessórios); sem agenda nem contratos
+const BENCH_MODULES: ModuleKey[] = ['clients', 'orders', 'quotes', 'stock', 'sales', 'finance', 'chat']
 
 export interface Examples {
   service: string
@@ -114,6 +120,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   eletrica: {
     id: 'eletrica',
+    modules: FIELD_MODULES,
     examples: { service: 'Troca do quadro de disjuntores', material: 'Disjuntor 20A', materials: '3 disjuntores 20A, 10 m de cabo 2,5 mm…', quote: 'Instalação elétrica do escritório', contract: 'Manutenção elétrica mensal', product: 'Disjuntor bipolar 40A', closing: 'Serviço realizado, garantia, recomendações…', company: 'Elétrica Silva' },
     label: 'Elétrica',
     description: 'Imóvel do cliente, padrão de entrada, tensão e carga',
@@ -144,6 +151,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   hidraulica: {
     id: 'hidraulica',
+    modules: FIELD_MODULES,
     examples: { service: 'Conserto de vazamento na cozinha', material: 'Registro de gaveta 3/4', materials: '1 registro 3/4, 2 m de tubo PVC 25 mm, fita veda-rosca…', quote: 'Troca da tubulação do banheiro', contract: 'Manutenção hidráulica mensal', product: 'Tubo PVC soldável 25 mm', closing: 'Vazamento sanado, teste de pressão, garantia…', company: 'Hidráulica Silva' },
     label: 'Hidráulica / encanador',
     description: 'Imóvel, tubulação, local e tipo do problema',
@@ -171,6 +179,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   refrigeracao: {
     id: 'refrigeracao',
+    modules: FIELD_MODULES,
     examples: { service: 'Limpeza e higienização do split 12.000 BTUs', material: 'Gás R410A (kg)', materials: '1 kg de gás R410A, 2 m de tubo de cobre, isolamento…', quote: 'Instalação de 2 splits 9.000 BTUs', contract: 'Contrato de PMOC mensal', product: 'Capacitor 35 µF', closing: 'Equipamento higienizado, pressão do gás, garantia…', company: 'Clima Silva Refrigeração' },
     label: 'Ar-condicionado / refrigeração',
     description: 'Equipamentos do cliente com BTUs, gás e nº de série',
@@ -201,6 +210,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   internet: {
     id: 'internet',
+    modules: ISP_MODULES,
     examples: { service: 'Instalação de fibra óptica', material: 'Roteador Wi-Fi', materials: '1 ONU, 1 roteador, 30 m de cabo drop…', quote: 'Instalação de internet fibra 500 Mega', contract: 'Plano de internet 300 Mega', product: 'Roteador dual band', closing: 'Sinal medido, equipamento instalado, senha do Wi-Fi…', company: 'Silva Net' },
     label: 'Provedor de internet',
     description: 'Instalações com plano, PPPoE, ONU e CTO',
@@ -230,6 +240,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   assistencia: {
     id: 'assistencia',
+    modules: BENCH_MODULES,
     examples: { service: 'Troca de tela do celular', material: 'Tela frontal (display)', materials: '1 tela, 1 película, adesivo de vedação…', quote: 'Reparo de placa do notebook', contract: 'Manutenção de equipamentos da empresa', product: 'Bateria para celular', closing: 'Defeito, peça trocada, garantia de 90 dias…', company: 'Silva Assistência Técnica' },
     label: 'Assistência técnica (eletrônicos)',
     description: 'Aparelhos com IMEI/série, defeito e acessórios',
@@ -273,6 +284,7 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
   },
   construcao: {
     id: 'construcao',
+    modules: FIELD_MODULES,
     examples: { service: 'Reboco da parede da sala', material: 'Saco de cimento 50 kg', materials: '10 sacos de cimento, 2 m³ de areia, 500 tijolos…', quote: 'Reforma completa do banheiro', contract: 'Obra por etapas', product: 'Argamassa AC-II 20 kg', closing: 'Etapa concluída, materiais usados, próxima etapa…', company: 'Construtora Silva' },
     label: 'Construção / reformas',
     description: 'Obras do cliente com área, etapa e responsável',

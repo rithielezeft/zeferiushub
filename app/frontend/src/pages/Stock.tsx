@@ -1,6 +1,6 @@
 import { examplesOf } from '../lib/segments'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine, Camera, History, ImagePlus, Package, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Sparkles, Trash2, Truck, Upload, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Camera, History, ImagePlus, Package, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Sparkles, Tag, Trash2, Truck, Upload, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
@@ -11,6 +11,7 @@ import { BarcodeScanner } from '../components/BarcodeScanner'
 import { beep, useBarcodeScanner } from '../lib/useScanner'
 import { ImportModal } from '../components/ImportModal'
 import DynamicFields from '../components/DynamicFields'
+import { LabelPrintModal } from '../components/LabelPrint'
 import { ActionMenu, Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from '../components/ui'
 
 export interface Product {
@@ -50,6 +51,7 @@ export default function Stock() {
   const [scanning, setScanning] = useState(false)
   const [scanMode, setScanMode] = useState<'find' | 'in' | 'out'>('find')
   const [importing, setImporting] = useState(false)
+  const [labels, setLabels] = useState<Product | 'all' | null>(null)
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
 
   const all = list ?? []
@@ -109,6 +111,7 @@ export default function Stock() {
       { label: 'Saída do estoque', icon: <ArrowUpFromLine size={16} />, onClick: () => setMoving({ p, kind: 'out' }), hidden: !canEdit },
       { label: 'Ajustar saldo (contagem)', icon: <SlidersHorizontal size={16} />, onClick: () => setMoving({ p, kind: 'adjust' }), hidden: !canEdit },
       { label: 'Histórico de movimentações', icon: <History size={16} />, onClick: () => setHistory(p) },
+      { label: 'Imprimir etiqueta', icon: <Tag size={16} />, onClick: () => setLabels(p) },
       { label: 'Excluir produto', icon: <Trash2 size={16} />, onClick: () => remove(p), danger: true, hidden: !canEdit },
     ]} />
   )
@@ -128,6 +131,7 @@ export default function Stock() {
             <Link to="/estoque/compras" className="contents"><Button variant="secondary"><Truck size={18} /> Compras</Button></Link>
             <Button variant="secondary" onClick={() => { setScanMode('find'); setScanning(true) }}><ScanLine size={18} /> Escanear</Button>
             <Button variant="secondary" onClick={() => setImporting(true)}><Upload size={18} /> Importar</Button>
+            <Button variant="secondary" onClick={() => setLabels('all')} data-testid="stock-labels"><Tag size={18} /> Etiquetas</Button>
             <Button onClick={() => setEditing({})}><Plus size={18} /> Produto</Button>
           </div>
         )}
@@ -212,6 +216,7 @@ export default function Stock() {
           {scanMode !== 'find' && notice && <Alert kind={notice.kind}>{notice.text}</Alert>}
         </BarcodeScanner>
       )}
+      {labels && list && <LabelPrintModal products={list} initial={labels === 'all' ? null : labels} onClose={() => setLabels(null)} />}
       {importing && <ImportModal kind="products" onClose={(c) => { setImporting(false); if (c) reload() }} />}
     </>
   )

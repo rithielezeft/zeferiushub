@@ -1,7 +1,8 @@
 import { DiscountInput, discountValue, type DiscountMode } from '../components/DiscountInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
-  ArrowDownCircle, ArrowUpCircle, Banknote, Camera, CreditCard, FileDown, History, Lock, Minus, Plus, Printer, QrCode,
+  ArrowDownCircle, ArrowUpCircle, Banknote, BarChart3, Camera, CreditCard, FileDown, History, Lock, Minus, Plus, Printer, QrCode,
   Receipt, ScanLine, Search, ShoppingCart, Ticket, Trash2, Undo2, UserRound, Wallet, X,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -14,6 +15,7 @@ import { saveFile } from '../lib/download'
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner } from '../components/ui'
 import { BarcodeScanner, cameraAvailable } from '../components/BarcodeScanner'
 import { productCode, useProducts, type Product } from './Stock'
+import { BILLS, useCashSettings } from '../lib/cash'
 import { StoreCreditsModal, VALIDITY, VoucherCard, type CreditLookup, type StoreCredit } from '../components/StoreCredit'
 
 type Method = 'dinheiro' | 'pix' | 'credito' | 'debito' | 'fiado' | 'vale' | 'outro'
@@ -48,7 +50,9 @@ export default function Pos() {
   const { current, profile, access } = useAuth()
   const canEdit = access('sales') === 'edit'
   const [session, setSession] = useState<Session | null | undefined>(undefined)
+  const cashCfg = useCashSettings()
   const [opening, setOpening] = useState('')
+  useEffect(() => { if (cashCfg.default_opening > 0) setOpening((o) => o || cashCfg.default_opening.toFixed(2).replace('.', ',')) }, [cashCfg.default_opening])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -63,7 +67,7 @@ export default function Pos() {
   async function openCash() {
     if (!current) return
     setBusy(true); setErr('')
-    const { data, error } = await supabase.rpc('open_cash', { p_tenant: current.tenant.id, p_amount: num(opening) })
+    const { data, error } = await supabase.rpc('open_cash', { p_tenant: current.tenant.id, p_amount: opening === '' ? null : num(opening) })
     setBusy(false)
     if (error) return setErr(error.message)
     setSession(data as Session)
@@ -95,7 +99,7 @@ export default function Pos() {
 }
 
 function Register({ session, onClosed }: { session: Session; onClosed: () => void }) {
-  const { current } = useAuth()
+  const { current, perm } = useAuth()
   const { list: products, reload: reloadProducts } = useProducts()
   const { clients } = useClientOptions()
   const [cart, setCart] = useState<CartItem[]>([])
@@ -253,6 +257,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setModal('history')} data-testid="pos-history"><History size={16} /> Vendas e devoluções</Button>
             <Button variant="secondary" onClick={() => setModal('credits')} data-testid="pos-credits"><Ticket size={16} /> Vales</Button>
+            {perm('reports') !== 'none' && <Link to="/vendas/relatorio" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium hover:bg-slate-50" data-testid="pos-report"><BarChart3 size={16} /> Relatório</Link>}
             <Button variant="secondary" onClick={() => setModal('move')}><ArrowDownCircle size={16} /> Sangria / suprimento</Button>
             <Button variant="secondary" onClick={() => setModal('close')} data-testid="pos-close-open"><Lock size={16} /> Fechar caixa</Button>
           </div>
@@ -472,8 +477,8 @@ function CashMoveModal({ session, onClose }: { session: Session; onClose: () => 
   async function save() {
     setErr(''); setOk('')
     const { data, error } = await supabase.rpc('cash_move', { p_session: session.id, p_kind: kind, p_amount: num(amount), p_reason: reason || null })
-    if (error) return setErr(error.message)
-    setOk(`Registrado. Dinheiro esperado na gaveta: ${brl(Number((data as Summary).expected_cash))}`)
+    if (error) return setErr(error.message.replace(/^.*?ERROR:\s*/, ''))
+    setOk((data as Summary)?.expected_cash == null ? 'Registrado.' : `Registrado. Dinheiro esperado na gaveta: ${brl(Number((data as Summary).expected_cash))}`)
     setAmount(''); setReason('')
   }
   return (
@@ -494,56 +499,92 @@ function CashMoveModal({ session, onClose }: { session: Session; onClose: () => 
 }
 
 function CloseCashModal({ session, onClose, onClosed }: { session: Session; onClose: () => void; onClosed: () => void }) {
-  const [sum, setSum] = useState<Summary | null>(null)
+  const cfg = useCashSettings()
+  const [sum, setSum] = useState<(Summary & { blind?: boolean }) | null>(null)
   const [counted, setCounted] = useState('')
+  const [bills, setBills] = useState<Record<string, string>>({})
   const [notes, setNotes] = useState('')
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<Summary | null>(null)
-  useEffect(() => { supabase.rpc('cash_summary', { p_session: session.id }).then(({ data }) => setSum(data as Summary)) }, [session.id])
+  useEffect(() => { supabase.rpc('cash_summary', { p_session: session.id }).then(({ data }) => setSum(data as Summary & { blind?: boolean })) }, [session.id])
+  const billsTotal = Math.round(BILLS.reduce((t, b) => t + b * Math.max(0, Math.floor(num(bills[String(b)] ?? ''))), 0) * 100) / 100
+  const countedValue = cfg.count_bills ? billsTotal : num(counted)
+  const hasCount = cfg.count_bills ? Object.values(bills).some((v) => v !== '') : counted !== ''
   async function close() {
-    setErr('')
-    const { data, error } = await supabase.rpc('close_cash', { p_session: session.id, p_counted: num(counted), p_notes: notes || null })
-    if (error) return setErr(error.message)
+    setErr(''); setBusy(true)
+    const detail = cfg.count_bills ? Object.fromEntries(BILLS.map((b) => [String(b), Math.max(0, Math.floor(num(bills[String(b)] ?? '')))]).filter(([, q]) => Number(q) > 0)) : null
+    const { data, error } = await supabase.rpc('close_cash', { p_session: session.id, p_counted: countedValue, p_notes: notes || null, p_detail: detail })
+    setBusy(false)
+    if (error) return setErr(error.message.replace(/^.*?ERROR:\s*/, ''))
     setDone(data as Summary)
   }
+  const blind = !done && !!sum?.blind
   const s = (done ?? sum)?.summary
   const expected = (done ?? sum)?.expected_cash ?? 0
-  const diff = Math.round((num(counted) - expected) * 100) / 100
+  const diff = Math.round((countedValue - expected) * 100) / 100
+  const overTol = !blind && hasCount && Math.abs(diff) > cfg.tolerance
+  const finalDiff = done ? Math.round((Number(done.summary.session.counted_amount) - Number(done.summary.session.expected_amount)) * 100) / 100 : 0
   return (
     <Modal open title={done ? 'Caixa fechado' : `Fechar caixa nº ${session.number}`} onClose={done ? onClosed : onClose}>
       {!s ? <Spinner /> : (
         <div className="flex flex-col gap-3 text-sm">
-          <div className="grid grid-cols-2 gap-2">
-            <Stat label="Vendas" value={String(s.sales_count)} />
-            <Stat label="Total vendido" value={brl(Number(s.sales_total))} />
-          </div>
-          <div className="rounded-lg border border-slate-200 p-3">
-            {Object.entries(METHOD).map(([k, v]) => Number(s.by_method[k as Method] ?? 0) > 0 && (
-              <div key={k} className="flex justify-between py-0.5"><span>{v.label}</span><span>{brl(Number(s.by_method[k as Method]))}</span></div>
-            ))}
-            <div className="mt-2 border-t border-slate-100 pt-2 text-slate-600">
-              <div className="flex justify-between"><span>Troco inicial</span><span>{brl(Number(session.opening_amount))}</span></div>
-              <div className="flex justify-between"><span>Troco dado</span><span>- {brl(Number(s.change))}</span></div>
-              <div className="flex justify-between"><span>Suprimentos</span><span>+ {brl(Number(s.supplies))}</span></div>
-              <div className="flex justify-between"><span>Sangrias</span><span>- {brl(Number(s.withdrawals))}</span></div>
-              {Number(s.refunds_cash) > 0 && <div className="flex justify-between"><span>Devoluções em dinheiro</span><span>- {brl(Number(s.refunds_cash))}</span></div>}
-            </div>
-            <div className="mt-2 flex justify-between border-t border-slate-100 pt-2 font-semibold"><span>Dinheiro esperado na gaveta</span><span data-testid="pos-expected">{brl(expected)}</span></div>
-          </div>
+          {blind ? (
+            <Alert kind="info">Fechamento cego: conte o dinheiro da gaveta e informe o valor. O resultado aparece depois de fechar.</Alert>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <Stat label="Vendas" value={String(s.sales_count)} />
+                <Stat label="Total vendido" value={brl(Number(s.sales_total))} />
+              </div>
+              <div className="rounded-lg border border-slate-200 p-3">
+                {Object.entries(METHOD).map(([k, v]) => Number(s.by_method?.[k as Method] ?? 0) > 0 && (
+                  <div key={k} className="flex justify-between py-0.5"><span>{v.label}</span><span>{brl(Number(s.by_method[k as Method]))}</span></div>
+                ))}
+                <div className="mt-2 border-t border-slate-100 pt-2 text-slate-600">
+                  <div className="flex justify-between"><span>Troco inicial</span><span>{brl(Number(session.opening_amount))}</span></div>
+                  <div className="flex justify-between"><span>Troco dado</span><span>- {brl(Number(s.change))}</span></div>
+                  <div className="flex justify-between"><span>Suprimentos</span><span>+ {brl(Number(s.supplies))}</span></div>
+                  <div className="flex justify-between"><span>Sangrias</span><span>- {brl(Number(s.withdrawals))}</span></div>
+                  {Number(s.refunds_cash) > 0 && <div className="flex justify-between"><span>Devoluções em dinheiro</span><span>- {brl(Number(s.refunds_cash))}</span></div>}
+                </div>
+                <div className="mt-2 flex justify-between border-t border-slate-100 pt-2 font-semibold"><span>Dinheiro esperado na gaveta</span><span data-testid="pos-expected">{brl(expected)}</span></div>
+              </div>
+            </>
+          )}
           {done ? (
             <>
-              <Alert kind={Number(s.session.counted_amount) === Number(s.session.expected_amount) ? 'success' : 'info'}>
-                Contado {brl(Number(s.session.counted_amount))} · diferença {brl(Number(s.session.counted_amount) - Number(s.session.expected_amount))}
+              <Alert kind={finalDiff === 0 ? 'success' : 'info'}>
+                <span data-testid="pos-close-result">Contado {brl(Number(done.summary.session.counted_amount))} · {finalDiff === 0 ? 'caixa batendo' : finalDiff < 0 ? `falta de ${brl(-finalDiff)}` : `sobra de ${brl(finalDiff)}`}</span>
               </Alert>
+              {(done.summary.session as { review_status?: string }).review_status === 'pending' && <p className="text-xs text-amber-700">A diferença passou da tolerância e ficou para o administrador conferir.</p>}
               <Button onClick={onClosed}>Concluir</Button>
             </>
           ) : (
             <>
-              <Field label="Dinheiro contado na gaveta (R$)"><Input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} data-testid="pos-counted" /></Field>
-              {counted !== '' && <div className={diff === 0 ? 'text-emerald-600' : 'text-amber-600'}>{diff === 0 ? 'Caixa batendo.' : diff > 0 ? `Sobra de ${brl(diff)}` : `Falta de ${brl(-diff)}`}</div>}
-              <Field label="Observação"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+              {cfg.count_bills ? (
+                <div data-testid="pos-bills">
+                  <p className="mb-2 font-medium">Contagem da gaveta</p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {BILLS.map((b) => (
+                      <label key={b} className="flex items-center gap-2 rounded-lg border border-slate-200 px-2 py-1.5">
+                        <span className="w-16 shrink-0 text-xs font-medium text-slate-600">{brl(b)}</span>
+                        <input inputMode="numeric" className="w-full min-w-0 bg-transparent text-right outline-none" style={{ background: 'transparent' }} placeholder="0" value={bills[String(b)] ?? ''}
+                          onChange={(e) => setBills((x) => ({ ...x, [String(b)]: e.target.value.replace(/\D/g, '') }))} aria-label={`Quantidade de ${brl(b)}`} data-testid={`pos-bill-${String(b).replace('.', '_')}`} />
+                      </label>
+                    ))}
+                  </div>
+                  <div className="mt-2 flex justify-between rounded-lg bg-slate-50 px-3 py-2 font-semibold"><span>Total contado</span><span data-testid="pos-bills-total">{brl(billsTotal)}</span></div>
+                </div>
+              ) : (
+                <Field label="Dinheiro contado na gaveta (R$)"><Input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} data-testid="pos-counted" /></Field>
+              )}
+              {!blind && hasCount && <div className={diff === 0 ? 'text-emerald-600' : 'text-amber-600'} data-testid="pos-diff">{diff === 0 ? 'Caixa batendo.' : diff > 0 ? `Sobra de ${brl(diff)}` : `Falta de ${brl(-diff)}`}</div>}
+              <Field label={overTol && cfg.require_note ? 'Motivo da diferença (obrigatório)' : 'Observação'}>
+                <Input value={notes} onChange={(e) => setNotes(e.target.value)} data-testid="pos-close-notes" placeholder={overTol ? 'Ex.: troco errado, nota rasgada' : ''} />
+              </Field>
               {err && <Alert>{err}</Alert>}
-              <Button onClick={close} disabled={counted === ''} data-testid="pos-close">Fechar caixa</Button>
+              <Button onClick={close} loading={busy} disabled={!hasCount || (overTol && cfg.require_note && !notes.trim())} data-testid="pos-close">Fechar caixa</Button>
             </>
           )}
         </div>

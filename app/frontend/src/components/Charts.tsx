@@ -364,3 +364,51 @@ export function Columns({ dates, values, color = 'var(--viz-3)', height = 120, u
     </div>
   )
 }
+
+/** Colunas divergentes a partir do zero: acima = sobra, abaixo = falta (uma marca por dia). */
+export function DivergingColumns({ dates, up, down, upLabel, downLabel, upColor = 'var(--viz-1)', downColor = 'var(--viz-8)', height = 180, fmt }: {
+  dates: string[]; up: number[]; down: number[]; upLabel: string; downLabel: string; upColor?: string; downColor?: string; height?: number; fmt: (v: number) => string
+}) {
+  const [ref, w] = useWidth<HTMLDivElement>()
+  const [hover, setHover] = useState<number | null>(null)
+  const max = niceMax(Math.max(1, ...up, ...down))
+  const n = dates.length, gap = 2
+  const bw = Math.max(2, (w - gap * (n - 1)) / Math.max(1, n))
+  const ih = height - 16, mid = ih / 2, half = mid - 4
+  const hasAny = up.some((v) => v > 0) || down.some((v) => v > 0)
+  return (
+    <div className="flex flex-col gap-2">
+      <Legend items={[{ label: downLabel, color: downColor }, { label: upLabel, color: upColor }]} />
+      <div ref={ref} className="relative w-full" style={{ height }}>
+        {w > 0 && (
+          <svg width={w} height={height} role="img" aria-label={`${downLabel} e ${upLabel} por dia`}>
+            <line x1={0} x2={w} y1={mid} y2={mid} stroke="var(--viz-axis)" strokeOpacity={0.5} />
+            <text x={0} y={10} fontSize="10" fill="var(--viz-axis)">+{fmt(max)}</text>
+            <text x={0} y={ih - 2} fontSize="10" fill="var(--viz-axis)">−{fmt(max)}</text>
+            {dates.map((_, i) => {
+              const hu = up[i] > 0 ? Math.max(3, (up[i] / max) * half) : 0
+              const hd = down[i] > 0 ? Math.max(3, (down[i] / max) * half) : 0
+              const x = i * (bw + gap), r = Math.min(4, bw / 2), dim = hover == null || hover === i ? 1 : 0.45
+              return (
+                <g key={i} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
+                  <rect x={x} y={0} width={bw} height={ih} fill="transparent" />
+                  {hu > 0 && <path d={`M${x},${mid - 1} v${-(hu - r)} q0,${-r} ${r},${-r} h${bw - 2 * r} q${r},0 ${r},${r} v${hu - r} z`} fill={upColor} opacity={dim} />}
+                  {hd > 0 && <path d={`M${x},${mid + 1} v${hd - r} q0,${r} ${r},${r} h${bw - 2 * r} q${r},0 ${r},${-r} v${-(hd - r)} z`} fill={downColor} opacity={dim} />}
+                </g>
+              )
+            })}
+            {[0, n - 1].map((i) => dates[i] && <text key={i} x={i === 0 ? 0 : w} y={height - 2} textAnchor={i === 0 ? 'start' : 'end'} fontSize="10" fill="var(--viz-axis)">{shortDate(dates[i])}</text>)}
+          </svg>
+        )}
+        {!hasAny && w > 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center"><span className="rounded-full bg-white px-3 py-1 text-xs text-slate-500 ring-1 ring-slate-200">Nenhuma diferença no período</span></div>}
+        {hover != null && w > 0 && (
+          <Tip x={hover * (bw + gap) + bw / 2} y={mid - (up[hover] / max) * half} w={w}>
+            <b className="text-slate-800">{shortDate(dates[hover])}</b>
+            <p className="text-slate-600">{downLabel}: {fmt(down[hover])}</p>
+            <p className="text-slate-600">{upLabel}: {fmt(up[hover])}</p>
+          </Tip>
+        )}
+      </div>
+    </div>
+  )
+}
