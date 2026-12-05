@@ -1,7 +1,7 @@
 import os
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, status
@@ -138,6 +138,11 @@ class TenantAdminIn(BaseModel):
     status: Literal["trial", "active", "suspended", "cancelled"] | None = None
     protected: bool | None = None
     extend_days: int | None = Field(default=None, ge=1, le=60)
+    # vencimento do plano pago (definido à mão pelo admin da plataforma)
+    billing_cycle: Literal["monthly", "yearly"] | None = None
+    paid_until: date | None = None
+    renew: Literal["month", "year"] | None = None
+    no_expiry: bool | None = None
 
 
 @app.get("/api/admin/stats")
@@ -155,7 +160,7 @@ async def admin_stats(_: CurrentUser = Depends(require_platform_admin)):
 @app.get("/api/admin/tenants")
 async def admin_list_tenants(q: str | None = None, _: CurrentUser = Depends(require_platform_admin)):
     params = {
-        "select": "id,name,document,plan,status,trial_ends_at,protected,created_at,memberships(count)",
+        "select": "id,name,document,plan,status,trial_ends_at,plan_paid_until,billing_cycle,protected,created_at,memberships(count)",
         "order": "created_at.desc",
         "limit": "200",
     }
@@ -174,6 +179,43 @@ async def admin_list_tenants(q: str | None = None, _: CurrentUser = Depends(requ
 async def admin_update_tenant(tenant_id: str, body: TenantAdminIn, _: CurrentUser = Depends(require_platform_admin)):
     values = body.model_dump(exclude_none=True)
     days = values.pop("extend_days", None)
+    paid_until = values.pop("paid_until", None)
+    renew = values.pop("renew", None)
+    no_expiry = values.pop("no_expiry", None)
+    current_rows = await sb.select("tenants", {"select": "plan,plan_paid_until,billing_cycle", "id": f"eq.{tenant_id}"})
+    if not current_rows:
+        raise HTTPException(404, "Empresa não encontrada")
+    cur = current_rows[0]
+    today = datetime.now(timezone.utc).date()
+
+    def add_period(base: date, period: str) -> date:
+        if period == "year":
+            try:
+                return base.replace(year=base.year + 1)
+            except ValueError:  # 29/02
+                return base.replace(year=base.year + 1, day=28)
+        month = base.month % 12 + 1
+        year = base.year + (1 if base.month == 12 else 0)
+        last = [31, 29 if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+        return date(year, month, min(base.day, last))
+
+    new_plan = values.get("plan", cur["plan"])
+    if new_plan == "gratis":
+        if "plan" in values:
+            values["plan_paid_until"] = None
+    elif no_expiry:
+        values["plan_paid_until"] = None
+    elif paid_until:
+        values["plan_paid_until"] = paid_until.isoformat()
+    elif renew:
+        base = max(date.fromisoformat(cur["plan_paid_until"]), today) if cur.get("plan_paid_until") else today
+        values["plan_paid_until"] = add_period(base, renew).isoformat()
+        values["billing_cycle"] = "yearly" if renew == "year" else "monthly"
+        values.setdefault("status", "active")
+    elif "plan" in values and cur["plan"] == "gratis" and not cur.get("plan_paid_until"):
+        # saiu do grátis para um plano pago: começa um ciclo a partir de hoje
+        cycle = values.get("billing_cycle", cur.get("billing_cycle") or "monthly")
+        values["plan_paid_until"] = add_period(today, "year" if cycle == "yearly" else "month").isoformat()
     if days:
         current = await sb.select("tenants", {"select": "trial_ends_at", "id": f"eq.{tenant_id}"})
         if not current:
