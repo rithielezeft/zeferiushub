@@ -1,3 +1,4 @@
+import { DiscountInput, discountValue, type DiscountMode } from '../components/DiscountInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownCircle, ArrowUpCircle, Banknote, Camera, CreditCard, FileDown, History, Lock, Minus, Plus, Printer, QrCode,
@@ -98,6 +99,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   const [cart, setCart] = useState<CartItem[]>([])
   const [search, setSearch] = useState('')
   const [discount, setDiscount] = useState('')
+  const [discMode, setDiscMode] = useState<DiscountMode>('brl')
   const [clientId, setClientId] = useState('')
   const [pays, setPays] = useState<Pay[]>([{ method: 'dinheiro', amount: '' }])
   const [due, setDue] = useState('')
@@ -110,7 +112,8 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   const searchRef = useRef<HTMLInputElement>(null)
 
   const subtotal = useMemo(() => cart.reduce((s, i) => s + lineTotal(i), 0), [cart])
-  const total = Math.max(0, Math.round((subtotal - num(discount)) * 100) / 100)
+  const discountBrl = discountValue(discount, discMode, subtotal)
+  const total = Math.max(0, Math.round((subtotal - discountBrl) * 100) / 100)
   const paid = pays.reduce((s, p) => s + num(p.amount), 0)
   const cashPaid = pays.filter((p) => p.method === 'dinheiro').reduce((s, p) => s + num(p.amount), 0)
   const change = Math.max(0, Math.round((paid - total) * 100) / 100)
@@ -149,12 +152,14 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   }
 
   // o valor recebido acompanha o total quando há uma forma só
+  // (inclusive quando muda o desconto), até a pessoa digitar o valor recebido à mão
+  const payTouched = useRef(false)
   useEffect(() => {
-    setPays((ps) => (ps.length === 1 && (ps[0].amount === '' || ps[0].method !== 'dinheiro') ? [{ ...ps[0], amount: total ? total.toFixed(2).replace('.', ',') : '' }] : ps))
+    setPays((ps) => (ps.length === 1 && (!payTouched.current || ps[0].amount === '' || ps[0].method !== 'dinheiro') ? [{ ...ps[0], amount: total ? total.toFixed(2).replace('.', ',') : '' }] : ps))
   }, [total])
 
   function reset() {
-    setCart([]); setDiscount(''); setClientId(''); setPays([{ method: 'dinheiro', amount: '' }]); setDue(''); setSearch('')
+    setCart([]); setDiscount(''); setClientId(''); setPays([{ method: 'dinheiro', amount: '' }]); setDue(''); setSearch(''); payTouched.current = false
     searchRef.current?.focus()
   }
 
@@ -169,7 +174,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
       p_tenant: current.tenant.id, p_session: session.id, p_client: clientId || null,
       p_items: cart.map((i) => ({ product_id: i.product_id, description: i.description, qty: i.qty, unit_price: i.unit_price, discount: i.discount })),
       p_payments: pays.filter((p) => num(p.amount) > 0).map((p) => ({ method: p.method, amount: num(p.amount) })),
-      p_discount: num(discount), p_notes: null, p_due: hasFiado && due ? due : null,
+      p_discount: discountBrl, p_notes: null, p_due: hasFiado && due ? due : null,
     })
     setBusy(false)
     if (error) return setMsg({ kind: 'error', text: error.message })
@@ -250,9 +255,9 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
 
         <Card className="p-4 flex flex-col gap-3 lg:sticky lg:top-6 lg:self-start">
           <div className="flex items-baseline justify-between"><span className="text-sm text-slate-500">Subtotal</span><span>{brl(subtotal)}</span></div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-slate-500">Desconto</span>
-            <Input className="w-28 text-right" inputMode="decimal" placeholder="0,00" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+          <div className="flex items-start justify-between gap-3">
+            <span className="pt-2 text-sm text-slate-500">Desconto</span>
+            <DiscountInput value={discount} mode={discMode} base={subtotal} onChange={(v, m) => { setDiscount(v); setDiscMode(m) }} testid="pos-discount" />
           </div>
           <div className="flex items-baseline justify-between border-t border-slate-100 pt-3"><span className="font-semibold">Total</span><span className="text-3xl font-bold" data-testid="pos-total">{brl(total)}</span></div>
 
@@ -270,7 +275,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
                 <Select value={p.method} onChange={(e) => setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, method: e.target.value as Method } : x)))} aria-label="Forma de pagamento" data-testid={`pos-method-${idx}`}>
                   {Object.entries(METHOD).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </Select>
-                <Input className="w-28 text-right" inputMode="decimal" value={p.amount} onChange={(e) => setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, amount: e.target.value } : x)))} aria-label="Valor" data-testid={`pos-amount-${idx}`} />
+                <Input className="w-28 text-right" inputMode="decimal" value={p.amount} onChange={(e) => { payTouched.current = true; setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, amount: e.target.value } : x))) }} aria-label="Valor" data-testid={`pos-amount-${idx}`} />
                 {pays.length > 1 && <button className="text-slate-400 hover:text-red-600" aria-label="Remover forma" onClick={() => setPays((ps) => ps.filter((_, j) => j !== idx))}><X size={16} /></button>}
               </div>
             ))}

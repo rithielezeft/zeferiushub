@@ -1,3 +1,4 @@
+import { DiscountInput, discountValue, type DiscountMode } from '../components/DiscountInput'
 import { examplesOf } from '../lib/segments'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { publicBase } from '../lib/env'
@@ -186,7 +187,9 @@ function QuoteEditor({
   }, [quote])
 
   const subtotal = lines.reduce((s, l) => s + Math.round(num(l.quantity) * num(l.unit_price) * 100) / 100, 0)
-  const total = Math.max(subtotal - num(form.discount), 0)
+  const [discMode, setDiscMode] = useState<DiscountMode>('brl')
+  const discountBrl = discountValue(form.discount, discMode, subtotal)
+  const total = Math.max(subtotal - discountBrl, 0)
   const client = clients.find((c) => c.id === form.client_id)
 
   const setLine = (i: number, patch: Partial<Item>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)))
@@ -207,7 +210,7 @@ function QuoteEditor({
     if (valid.some((l) => num(l.quantity) <= 0)) { setError('A quantidade de cada item precisa ser maior que zero.'); return null }
     setBusy('save')
     const { data, error } = await supabase.rpc('save_quote', {
-      p_quote: { id: saved?.id ?? null, tenant_id: current.tenant.id, ...form, discount: num(form.discount) },
+      p_quote: { id: saved?.id ?? null, tenant_id: current.tenant.id, ...form, discount: discountBrl },
       p_items: valid.map((l) => ({ description: l.description.trim(), quantity: num(l.quantity), unit_price: num(l.unit_price) })),
     })
     setBusy('')
@@ -326,8 +329,9 @@ function QuoteEditor({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Desconto (R$)">
-              <Input type="number" inputMode="decimal" min="0" step="0.01" value={form.discount} onChange={(e) => setForm({ ...form, discount: e.target.value })} disabled={locked} />
+            <Field label="Desconto">
+              <DiscountInput className="items-start" value={form.discount} mode={discMode} base={subtotal} disabled={locked} testid="quote-discount"
+                onChange={(v, m) => { setForm({ ...form, discount: v }); setDiscMode(m) }} />
             </Field>
             <Field label="Válido até">
               <Input type="date" value={form.valid_until} onChange={(e) => setForm({ ...form, valid_until: e.target.value })} disabled={locked} />
@@ -336,7 +340,7 @@ function QuoteEditor({
 
           <div className="rounded-lg bg-slate-50 p-3 text-sm">
             <div className="flex justify-between text-slate-500"><span>Subtotal</span><span>{brl(subtotal)}</span></div>
-            {num(form.discount) > 0 && <div className="flex justify-between text-slate-500"><span>Desconto</span><span>− {brl(num(form.discount))}</span></div>}
+            {discountBrl > 0 && <div className="flex justify-between text-slate-500"><span>Desconto{discMode === 'pct' ? ` (${form.discount}%)` : ''}</span><span>− {brl(discountBrl)}</span></div>}
             <div className="mt-1 flex justify-between text-base font-semibold"><span>Total</span><span>{brl(total)}</span></div>
           </div>
 
