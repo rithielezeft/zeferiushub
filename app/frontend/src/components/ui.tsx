@@ -106,17 +106,25 @@ export function Spinner() {
 }
 
 /** Modal que vira "folha inferior" no celular. */
+const modalStack: symbol[] = []
+
 export function Modal({ open, title, onClose, children, wide = false, headerAction }: { open: boolean; title: string; onClose: () => void; children: ReactNode; wide?: boolean; headerAction?: ReactNode }) {
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    // só o modal de cima fecha com Esc (modal dentro de modal não fecha os dois)
+    const id = Symbol('modal')
+    modalStack.push(id)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && modalStack[modalStack.length - 1] === id) { e.stopPropagation(); closeRef.current() } }
     document.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
+      const i = modalStack.indexOf(id); if (i >= 0) modalStack.splice(i, 1)
+      if (!modalStack.length) document.body.style.overflow = ''
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
   return (

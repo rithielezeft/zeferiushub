@@ -2,7 +2,7 @@ import { DiscountInput, discountValue, type DiscountMode } from '../components/D
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownCircle, ArrowUpCircle, Banknote, Camera, CreditCard, FileDown, History, Lock, Minus, Plus, Printer, QrCode,
-  Receipt, ScanLine, Search, ShoppingCart, Trash2, Undo2, UserRound, Wallet, X,
+  Receipt, ScanLine, Search, ShoppingCart, Ticket, Trash2, Undo2, UserRound, Wallet, X,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
@@ -14,27 +14,29 @@ import { saveFile } from '../lib/download'
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner } from '../components/ui'
 import { BarcodeScanner, cameraAvailable } from '../components/BarcodeScanner'
 import { productCode, useProducts, type Product } from './Stock'
+import { StoreCreditsModal, VALIDITY, VoucherCard, type CreditLookup, type StoreCredit } from '../components/StoreCredit'
 
-type Method = 'dinheiro' | 'pix' | 'credito' | 'debito' | 'fiado' | 'outro'
+type Method = 'dinheiro' | 'pix' | 'credito' | 'debito' | 'fiado' | 'vale' | 'outro'
 export const METHOD: Record<Method, { label: string; icon: typeof Banknote }> = {
   dinheiro: { label: 'Dinheiro', icon: Banknote },
   pix: { label: 'Pix', icon: QrCode },
   credito: { label: 'Crédito', icon: CreditCard },
   debito: { label: 'Débito', icon: CreditCard },
   fiado: { label: 'A prazo', icon: UserRound },
+  vale: { label: 'Vale-compra', icon: Ticket },
   outro: { label: 'Outro', icon: Wallet },
 }
 
 interface Session { id: string; number: number; status: 'open' | 'closed'; opened_at: string; opening_amount: number }
 interface CartItem { key: string; product_id: string | null; description: string; qty: number; unit_price: number; discount: number; stock?: number; code?: string }
-interface Pay { method: Method; amount: string }
+interface Pay { method: Method; amount: string; code?: string; info?: CreditLookup | null }
 interface Summary {
   summary: { sales_count: number; sales_total: number; by_method: Partial<Record<Method, number>>; change: number; supplies: number; withdrawals: number; refunds_cash: number; session: Session & { counted_amount?: number; expected_amount?: number } }
   expected_cash: number
 }
 interface Sale {
   id: string; number: number; total: number; subtotal: number; discount: number; change_amount: number; status: 'completed' | 'cancelled'
-  payments: { method: Method; amount: number }[]; created_at: string; client_id: string | null; seller_id: string | null; cancel_reason: string | null
+  payments: { method: Method; amount: number; code?: string }[]; created_at: string; client_id: string | null; seller_id: string | null; cancel_reason: string | null
   items?: { id: string; description: string; qty: number; unit_price: number; total: number; returned_qty: number; product_id: string | null }[]
 }
 
@@ -107,7 +109,9 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState(false)
   const [receipt, setReceipt] = useState<Sale | null>(null)
-  const [modal, setModal] = useState<'move' | 'close' | 'history' | null>(null)
+  const [modal, setModal] = useState<'move' | 'close' | 'history' | 'credits' | null>(null)
+  const [clientCredits, setClientCredits] = useState<StoreCredit[]>([])
+  const [lookupErr, setLookupErr] = useState<Record<number, string>>({})
   const [avulso, setAvulso] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -155,10 +159,59 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   // (inclusive quando muda o desconto), até a pessoa digitar o valor recebido à mão
   const payTouched = useRef(false)
   useEffect(() => {
-    setPays((ps) => (ps.length === 1 && (!payTouched.current || ps[0].amount === '' || ps[0].method !== 'dinheiro') ? [{ ...ps[0], amount: total ? total.toFixed(2).replace('.', ',') : '' }] : ps))
+    setPays((ps) => (ps.length === 1 && ps[0].method !== 'vale' && (!payTouched.current || ps[0].amount === '' || ps[0].method !== 'dinheiro') ? [{ ...ps[0], amount: total ? total.toFixed(2).replace('.', ',') : '' }] : ps))
   }, [total])
 
+  // vales disponíveis do cliente escolhido
+  useEffect(() => {
+    if (!current || !clientId) { setClientCredits([]); return }
+    supabase.from('store_credits').select('*').eq('tenant_id', current.tenant.id).eq('client_id', clientId).eq('status', 'active').order('created_at')
+      .then(({ data }) => setClientCredits(((data as StoreCredit[]) ?? []).filter((c) => !c.expires_at || c.expires_at >= new Date().toISOString().slice(0, 10))))
+  }, [current, clientId])
+
+  const money = (v: number) => (v ? v.toFixed(2).replace('.', ',') : '')
+  /** valor que o vale cobre: o saldo dele, até o que falta pagar sem contar a própria linha */
+  const coverFor = (idx: number, balance: number, list = pays) => {
+    const others = list.reduce((s, p, j) => s + (j === idx ? 0 : num(p.amount)), 0)
+    return Math.max(0, Math.min(balance, Math.round((total - others) * 100) / 100))
+  }
+
+  async function lookupVale(idx: number, rawCode?: string) {
+    if (!current) return
+    const code = (rawCode ?? pays[idx]?.code ?? '').trim().toUpperCase()
+    if (!code) return
+    if (pays.some((p, j) => j !== idx && p.method === 'vale' && p.code?.toUpperCase() === code)) return setLookupErr((e) => ({ ...e, [idx]: 'Este vale já está no pagamento.' }))
+    const { data, error } = await supabase.rpc('store_credit_lookup', { p_tenant: current.tenant.id, p_code: code })
+    const info = data as CreditLookup | null
+    let problem = ''
+    if (error || !info) problem = 'Vale não encontrado.'
+    else if (info.status === 'cancelled') problem = 'Este vale foi cancelado.'
+    else if (info.status === 'used' || Number(info.balance) <= 0) problem = 'Este vale já foi usado por completo.'
+    else if (info.expired) problem = 'Este vale está vencido.'
+    setLookupErr((e) => ({ ...e, [idx]: problem }))
+    payTouched.current = true
+    setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, code, info: problem ? null : info, amount: problem || !info ? '' : money(coverFor(idx, Number(info.balance), ps)) } : x)))
+  }
+
+  function applyCredit(c: StoreCredit) {
+    if (pays.some((p) => p.method === 'vale' && p.code === c.code)) return
+    const info: CreditLookup = { id: c.id, code: c.code, balance: Number(c.balance), amount: Number(c.amount), status: c.status, expires_at: c.expires_at, expired: false, holder: c.holder_name, client_id: c.client_id }
+    payTouched.current = true
+    setPays((ps) => {
+      // venda ainda com a forma padrão: o vale entra primeiro e o resto fica em dinheiro
+      const base = ps.length === 1 && ps[0].method !== 'vale' ? [] : ps.filter((p) => !(p.method !== 'vale' && num(p.amount) === 0))
+      const row: Pay = { method: 'vale', code: c.code, info, amount: '' }
+      const next = [...base, row]
+      next[next.length - 1] = { ...row, amount: money(coverFor(next.length - 1, Number(c.balance), next)) }
+      const covered = next.reduce((s, p) => s + num(p.amount), 0)
+      const rest = Math.round((total - covered) * 100) / 100
+      if (rest > 0) next.push({ method: ps[0]?.method !== 'vale' ? ps[0]?.method ?? 'dinheiro' : 'dinheiro', amount: money(rest) })
+      return next
+    })
+  }
+
   function reset() {
+    setLookupErr({})
     setCart([]); setDiscount(''); setClientId(''); setPays([{ method: 'dinheiro', amount: '' }]); setDue(''); setSearch(''); payTouched.current = false
     searchRef.current?.focus()
   }
@@ -169,11 +222,16 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     if (missing > 0) return setMsg({ kind: 'error', text: `Faltam ${brl(missing)} no pagamento.` })
     if (change > cashPaid + 0.001) return setMsg({ kind: 'error', text: 'Troco só pode sair de pagamento em dinheiro.' })
     if (hasFiado && !clientId) return setMsg({ kind: 'error', text: 'Venda a prazo precisa de um cliente.' })
+    for (const p of pays) {
+      if (p.method !== 'vale' || num(p.amount) <= 0) continue
+      if (!p.info || !p.code) return setMsg({ kind: 'error', text: 'Busque o código do vale-compra antes de finalizar.' })
+      if (num(p.amount) > Number(p.info.balance) + 0.001) return setMsg({ kind: 'error', text: `O vale ${p.code} tem só ${brl(Number(p.info.balance))} de saldo.` })
+    }
     setBusy(true); setMsg(null)
     const { data, error } = await supabase.rpc('create_sale', {
       p_tenant: current.tenant.id, p_session: session.id, p_client: clientId || null,
       p_items: cart.map((i) => ({ product_id: i.product_id, description: i.description, qty: i.qty, unit_price: i.unit_price, discount: i.discount })),
-      p_payments: pays.filter((p) => num(p.amount) > 0).map((p) => ({ method: p.method, amount: num(p.amount) })),
+      p_payments: pays.filter((p) => num(p.amount) > 0).map((p) => (p.method === 'vale' ? { method: p.method, amount: num(p.amount), code: p.code } : { method: p.method, amount: num(p.amount) })),
       p_discount: discountBrl, p_notes: null, p_due: hasFiado && due ? due : null,
     })
     setBusy(false)
@@ -193,7 +251,8 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
         subtitle={`Aberto em ${fmtDateTime(session.opened_at)} · troco inicial ${brl(Number(session.opening_amount))}`}
         action={
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setModal('history')}><History size={16} /> Vendas</Button>
+            <Button variant="secondary" onClick={() => setModal('history')} data-testid="pos-history"><History size={16} /> Vendas e devoluções</Button>
+            <Button variant="secondary" onClick={() => setModal('credits')} data-testid="pos-credits"><Ticket size={16} /> Vales</Button>
             <Button variant="secondary" onClick={() => setModal('move')}><ArrowDownCircle size={16} /> Sangria / suprimento</Button>
             <Button variant="secondary" onClick={() => setModal('close')} data-testid="pos-close-open"><Lock size={16} /> Fechar caixa</Button>
           </div>
@@ -267,16 +326,51 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           </Field>
+          {clientCredits.length > 0 && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5" data-testid="pos-client-credits">
+              <p className="mb-1.5 flex items-center gap-1 text-xs font-medium text-emerald-800"><Ticket size={14} /> Este cliente tem vale-compra</p>
+              <div className="flex flex-wrap gap-1.5">
+                {clientCredits.map((c) => {
+                  const used = pays.some((p) => p.method === 'vale' && p.code === c.code)
+                  return (
+                    <button key={c.id} type="button" disabled={used || total <= 0} onClick={() => applyCredit(c)} data-testid="pos-apply-credit"
+                      className="rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">
+                      {used ? '✓ ' : '+ '}<span className="font-mono">{c.code}</span> · {brl(Number(c.balance))}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">Pagamento</span>
             {pays.map((p, idx) => (
-              <div key={idx} className="flex gap-2">
-                <Select value={p.method} onChange={(e) => setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, method: e.target.value as Method } : x)))} aria-label="Forma de pagamento" data-testid={`pos-method-${idx}`}>
+              <div key={idx} className="flex flex-col gap-1.5">
+              <div className="flex gap-2">
+                <Select value={p.method} onChange={(e) => { const m = e.target.value as Method; if (m === 'vale') payTouched.current = true; setLookupErr((er) => ({ ...er, [idx]: '' })); setPays((ps) => ps.map((x, j) => (j === idx ? (m === 'vale' ? { method: m, amount: '', code: '', info: null } : { method: m, amount: x.method === 'vale' ? money(coverFor(idx, Infinity, ps)) : x.amount }) : x))) }} aria-label="Forma de pagamento" data-testid={`pos-method-${idx}`}>
                   {Object.entries(METHOD).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </Select>
                 <Input className="w-28 text-right" inputMode="decimal" value={p.amount} onChange={(e) => { payTouched.current = true; setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, amount: e.target.value } : x))) }} aria-label="Valor" data-testid={`pos-amount-${idx}`} />
-                {pays.length > 1 && <button className="text-slate-400 hover:text-red-600" aria-label="Remover forma" onClick={() => setPays((ps) => ps.filter((_, j) => j !== idx))}><X size={16} /></button>}
+                {pays.length > 1 && <button className="text-slate-400 hover:text-red-600" aria-label="Remover forma" onClick={() => { setLookupErr({}); setPays((ps) => ps.filter((_, j) => j !== idx)) }}><X size={16} /></button>}
+              </div>
+              {p.method === 'vale' && (
+                <div className="rounded-lg bg-emerald-50/60 p-2" data-testid={`pos-vale-${idx}`}>
+                  <div className="flex gap-2">
+                    <Input className="font-mono uppercase" placeholder="Código do vale (VC…)" value={p.code ?? ''} maxLength={8}
+                      onChange={(e) => { const code = e.target.value.toUpperCase(); setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, code, info: null } : x))); if (/^VC[A-Z0-9]{6}$/.test(code)) lookupVale(idx, code) }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); lookupVale(idx) } }} aria-label="Código do vale" data-testid={`pos-vale-code-${idx}`} />
+                    <Button type="button" variant="secondary" onClick={() => lookupVale(idx)} aria-label="Buscar vale" data-testid={`pos-vale-find-${idx}`}><Search size={16} /></Button>
+                  </div>
+                  {lookupErr[idx] && <p className="mt-1 text-xs text-red-600">{lookupErr[idx]}</p>}
+                  {p.info && (
+                    <p className="mt-1 text-xs text-emerald-800" data-testid={`pos-vale-info-${idx}`}>
+                      Saldo {brl(Number(p.info.balance))}{p.info.holder ? ` · ${p.info.holder}` : ''}{p.info.expires_at ? ` · vence ${p.info.expires_at.slice(0, 10).split('-').reverse().join('/')}` : ''}
+                      {Number(p.info.balance) > num(p.amount) && num(p.amount) > 0 && <span className="block text-emerald-700">Sobra {brl(Number(p.info.balance) - num(p.amount))} no vale para a próxima compra.</span>}
+                    </p>
+                  )}
+                </div>
+              )}
               </div>
             ))}
             <button className="self-start text-sm text-brand-600" onClick={() => setPays((ps) => [...ps, { method: 'pix', amount: missing ? missing.toFixed(2).replace('.', ',') : '' }])}>+ Dividir em outra forma</button>
@@ -297,6 +391,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
       {camera && <BarcodeScanner continuous title="Ler produtos" onCode={(c) => onScan(c)} onClose={() => setCamera(false)} />}
       {avulso && <AvulsoModal onClose={() => setAvulso(false)} onAdd={(i) => { setCart((c) => [...c, i]); setAvulso(false) }} />}
       {receipt && <SaleReceipt sale={receipt} clientName={clients.find((c) => c.id === receipt.client_id)?.name} onClose={() => setReceipt(null)} />}
+      {modal === 'credits' && <StoreCreditsModal onClose={() => setModal(null)} />}
       {modal === 'move' && <CashMoveModal session={session} onClose={() => setModal(null)} />}
       {modal === 'close' && <CloseCashModal session={session} onClose={() => setModal(null)} onClosed={onClosed} />}
       {modal === 'history' && <SalesHistory session={session} onClose={() => { setModal(null); reloadProducts() }} />}
@@ -329,7 +424,7 @@ function SaleReceipt({ sale, clientName, onClose }: { sale: Sale; clientName?: s
     setPdfBusy(true)
     const { data: c } = await supabase.from('tenants').select('name, document, phone, email, address, logo').eq('id', current.tenant.id).maybeSingle()
     const co = (c ?? { name: current.tenant.name }) as { name: string; document?: string; phone?: string; email?: string; address?: string; logo?: string }
-    const pays = sale.payments.map((p) => `${METHOD[p.method]?.label ?? p.method}: ${brl(Number(p.amount))}`).join(' · ')
+    const pays = sale.payments.map((p) => `${METHOD[p.method]?.label ?? p.method}${p.code ? ` ${p.code}` : ''}: ${brl(Number(p.amount))}`).join(' · ')
     const blob = await receiptPdf({
       company: co, number: sale.number, date: fmtDateTime(sale.created_at), client: { name: clientName ?? 'Consumidor' },
       items: (sale.items ?? []).map((i) => ({ description: i.description, qty: qtyFmt(i.qty), value: brl(Number(i.total)) })),
@@ -355,7 +450,7 @@ function SaleReceipt({ sale, clientName, onClose }: { sale: Sale; clientName?: s
         </ul>
         {Number(sale.discount) > 0 && <div className="flex justify-between"><span>Desconto</span><span>- {brl(Number(sale.discount))}</span></div>}
         <div className="flex justify-between text-base font-bold"><span>Total</span><span>{brl(Number(sale.total))}</span></div>
-        {sale.payments.map((p, i) => <div key={i} className="flex justify-between text-slate-600"><span>{METHOD[p.method]?.label}</span><span>{brl(Number(p.amount))}</span></div>)}
+        {sale.payments.map((p, i) => <div key={i} className="flex justify-between text-slate-600"><span>{METHOD[p.method]?.label}{p.code ? ` ${p.code}` : ''}</span><span>{brl(Number(p.amount))}</span></div>)}
         {Number(sale.change_amount) > 0 && <div className="flex justify-between font-semibold"><span>Troco</span><span>{brl(Number(sale.change_amount))}</span></div>}
       </div>
       {note && <div className="no-print mt-3"><Alert kind="info">{note}</Alert></div>}
@@ -463,34 +558,82 @@ const Stat = ({ label, value }: { label: string; value: string }) => (
 
 function SalesHistory({ session, onClose }: { session: Session; onClose: () => void }) {
   const { current, can } = useAuth()
+  const { clients } = useClientOptions()
   const [sales, setSales] = useState<Sale[] | null>(null)
-  const [scope, setScope] = useState<'session' | 'today'>('session')
+  const [scope, setScope] = useState<'session' | 'today' | 'search'>('session')
   const [open, setOpen] = useState<Sale | null>(null)
+  const ago = (d: number) => { const x = new Date(); x.setDate(x.getDate() - d); return x.toLocaleDateString('sv-SE') }
+  const [f, setF] = useState({ q: '', client: '', from: ago(30), to: ago(0) })
+  const clientName = (id: string | null) => clients.find((c) => c.id === id)?.name
   const load = useCallback(async () => {
     if (!current) return
+    setSales(null)
     let q = supabase.from('sales').select('id, number, total, subtotal, discount, change_amount, status, payments, created_at, client_id, seller_id, cancel_reason, items:sale_items(id, description, qty, unit_price, total, returned_qty, product_id)')
-      .eq('tenant_id', current.tenant.id).order('created_at', { ascending: false }).limit(100)
-    q = scope === 'session' ? q.eq('session_id', session.id) : q.gte('created_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString())
+      .eq('tenant_id', current.tenant.id).order('created_at', { ascending: false })
+    if (scope === 'session') q = q.eq('session_id', session.id).limit(100)
+    else if (scope === 'today') q = q.gte('created_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).limit(100)
+    else {
+      const n = f.q.trim().replace(/^n[ºo°]?\s*/i, '')
+      if (/^\d+$/.test(n)) q = q.eq('number', Number(n))
+      else {
+        if (f.from) q = q.gte('created_at', new Date(`${f.from}T00:00:00`).toISOString())
+        if (f.to) q = q.lte('created_at', new Date(`${f.to}T23:59:59`).toISOString())
+      }
+      if (f.client) q = q.eq('client_id', f.client)
+      q = q.limit(300)
+    }
     const { data } = await q
     setSales((data as Sale[]) ?? [])
-  }, [current, scope, session.id])
-  useEffect(() => { load() }, [load])
+  }, [current, scope, session.id, f])
+  useEffect(() => { if (scope !== 'search') load() }, [load, scope])
+
+  // na busca, o texto também procura pelo produto, pelo cliente e pelo código do vale usado
+  const t = f.q.trim().toLowerCase()
+  const shown = (sales ?? []).filter((s) => scope !== 'search' || !t || /^n?[ºo°]?\s*\d+$/.test(t)
+    || (s.items ?? []).some((i) => i.description.toLowerCase().includes(t))
+    || (clientName(s.client_id) ?? '').toLowerCase().includes(t)
+    || s.payments.some((p) => p.code?.toLowerCase() === t))
+
   return (
-    <Modal open title="Vendas" onClose={onClose}>
-      <div className="mb-3 flex gap-2">
+    <Modal open wide title="Vendas" onClose={onClose}>
+      <div className="mb-3 flex flex-wrap gap-2">
         <Button variant={scope === 'session' ? 'primary' : 'secondary'} onClick={() => setScope('session')}>Este caixa</Button>
         {can('owner', 'admin') && <Button variant={scope === 'today' ? 'primary' : 'secondary'} onClick={() => setScope('today')}>Hoje (todos)</Button>}
+        <Button variant={scope === 'search' ? 'primary' : 'secondary'} onClick={() => { setScope('search'); setSales([]) }} data-testid="sales-search-tab"><Search size={16} /> Buscar compra</Button>
       </div>
-      {!sales ? <Spinner /> : sales.length === 0 ? <Empty title="Nenhuma venda ainda" /> : (
-        <ul className="divide-y divide-slate-100">
-          {sales.map((s) => (
-            <li key={s.id}>
-              <button className="flex w-full items-center gap-3 py-2 text-left" onClick={() => setOpen(s)}>
-                <span className="min-w-0 flex-1"><span className="font-medium">Venda nº {s.number}</span><span className="block text-xs text-slate-500">{fmtDateTime(s.created_at)} · {s.payments.map((p) => METHOD[p.method]?.label).join(' + ')}</span></span>
-                {s.status === 'cancelled' ? <Badge tone="red">Cancelada</Badge> : <span className="font-semibold">{brl(Number(s.total))}</span>}
-              </button>
-            </li>
-          ))}
+      {scope === 'search' && (
+        <form className="mb-3 grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); load() }} data-testid="sales-search">
+          <Field label="Nº da venda, produto ou código do vale">
+            <Input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Ex.: 154, camiseta, VC7K2M9P" data-testid="sales-q" />
+          </Field>
+          <Field label="Cliente">
+            <Select value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })} data-testid="sales-client">
+              <option value="">Todos</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="De"><Input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} data-testid="sales-from" /></Field>
+          <Field label="Até"><Input type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} data-testid="sales-to" /></Field>
+          <Button type="submit" className="sm:col-span-2" data-testid="sales-go"><Search size={16} /> Buscar</Button>
+        </form>
+      )}
+      {!sales ? <Spinner /> : shown.length === 0 ? <Empty title={scope === 'search' ? 'Nenhuma compra encontrada' : 'Nenhuma venda ainda'} text={scope === 'search' ? 'Ajuste o período, o cliente ou o produto e busque de novo.' : undefined} /> : (
+        <ul className="divide-y divide-slate-100" data-testid="sales-list">
+          {shown.map((s) => {
+            const returned = (s.items ?? []).some((i) => Number(i.returned_qty) > 0)
+            return (
+              <li key={s.id}>
+                <button className="flex w-full items-center gap-3 py-2.5 text-left" onClick={() => setOpen(s)} data-testid="sale-row">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">Venda nº {s.number}</span>{clientName(s.client_id) && <span className="text-sm text-slate-600"> · {clientName(s.client_id)}</span>}
+                    <span className="block truncate text-xs text-slate-500">{fmtDateTime(s.created_at)} · {(s.items ?? []).map((i) => `${qtyFmt(i.qty)}× ${i.description}`).join(', ')}</span>
+                    <span className="block text-xs text-slate-400">{s.payments.map((p) => METHOD[p.method]?.label).join(' + ')}</span>
+                  </span>
+                  {returned && s.status !== 'cancelled' && <Badge tone="amber">Devolução</Badge>}
+                  {s.status === 'cancelled' ? <Badge tone="red">Cancelada</Badge> : <span className="font-semibold">{brl(Number(s.total))}</span>}
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
       {open && <SaleDetail sale={open} onClose={(changed) => { setOpen(null); if (changed) load() }} />}
@@ -499,23 +642,64 @@ function SalesHistory({ session, onClose }: { session: Session; onClose: () => v
 }
 
 function SaleDetail({ sale, onClose }: { sale: Sale; onClose: (changed?: boolean) => void }) {
+  const { clients } = useClientOptions()
   const [mode, setMode] = useState<'view' | 'cancel' | 'return'>('view')
   const [reason, setReason] = useState('')
   const [ret, setRet] = useState<Record<string, string>>({})
-  const [refund, setRefund] = useState('dinheiro')
+  const [refund, setRefund] = useState('vale')
+  const [cancelRefund, setCancelRefund] = useState<'estorno' | 'vale'>('vale')
+  const [days, setDays] = useState('90')
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [issued, setIssued] = useState<StoreCredit | null>(null)
+  const client = clients.find((c) => c.id === sale.client_id)
+  const paidWithVale = sale.payments.filter((p) => p.method === 'vale').reduce((s, p) => s + Number(p.amount), 0)
+  const remaining = Number(sale.total) - (sale.items ?? []).reduce((s, i) => s + (Number(i.qty) ? Math.round(Number(i.total) / Number(i.qty) * Number(i.returned_qty) * 100) / 100 : 0), 0)
+  const retAmount = (sale.items ?? []).reduce((s, i) => s + (Number(i.qty) ? Math.round(Number(i.total) / Number(i.qty) * Math.min(num(ret[i.id] ?? ''), Number(i.qty) - Number(i.returned_qty)) * 100) / 100 : 0), 0)
+  const validDays = days ? Number(days) : null
+  const clean = (m: string) => m.replace(/^.*?ERROR:\s*/, '')
+
   async function cancel() {
-    const { error } = await supabase.rpc('cancel_sale', { p_sale: sale.id, p_reason: reason })
-    if (error) return setErr(error.message)
-    onClose(true)
+    setBusy(true); setErr('')
+    const { data, error } = await supabase.rpc('cancel_sale', { p_sale: sale.id, p_reason: reason, p_refund: cancelRefund, p_valid_days: cancelRefund === 'vale' ? validDays : null })
+    setBusy(false)
+    if (error) return setErr(clean(error.message))
+    const credit = (data as { credit?: StoreCredit | null } | null)?.credit
+    if (credit) setIssued(credit); else onClose(true)
   }
   async function doReturn() {
     const items = Object.entries(ret).filter(([, q]) => num(q) > 0).map(([item_id, q]) => ({ item_id, qty: num(q) }))
     if (!items.length) return setErr('Informe a quantidade devolvida.')
-    const { error } = await supabase.rpc('return_sale_items', { p_sale: sale.id, p_items: items, p_refund_method: refund })
-    if (error) return setErr(error.message)
-    onClose(true)
+    setBusy(true); setErr('')
+    const { data, error } = await supabase.rpc('return_sale_items', { p_sale: sale.id, p_items: items, p_refund_method: refund, p_valid_days: refund === 'vale' ? validDays : null })
+    setBusy(false)
+    if (error) return setErr(clean(error.message))
+    const credit = (data as { credit?: StoreCredit | null } | null)?.credit
+    if (credit) setIssued(credit); else onClose(true)
   }
+
+  if (issued) return (
+    <Modal open title="Vale-compra gerado" onClose={() => onClose(true)}>
+      <div className="flex flex-col gap-3" data-testid="credit-issued">
+        <Alert kind="success">Venda nº {sale.number} {mode === 'cancel' ? 'cancelada' : 'com devolução registrada'}. O valor virou vale-compra: a pessoa usa o código no caixa como forma de pagamento.</Alert>
+        <VoucherCard credit={issued} holder={client?.name} phone={client?.phone} />
+        <Button onClick={() => onClose(true)}>Concluir</Button>
+      </div>
+    </Modal>
+  )
+
+  const validity = (
+    <Field label="Validade do vale">
+      <Select value={days} onChange={(e) => setDays(e.target.value)} data-testid="credit-validity">{VALIDITY.map((v) => <option key={v.v} value={v.v}>{v.label}</option>)}</Select>
+    </Field>
+  )
+  const choice = (active: boolean, onClick: () => void, title: string, text: string, testid: string) => (
+    <button type="button" onClick={onClick} data-testid={testid}
+      className={`rounded-xl border-2 p-3 text-left transition ${active ? 'border-brand-500 bg-brand-50' : 'border-slate-200 hover:border-slate-300'}`}>
+      <span className="block text-sm font-semibold">{title}</span><span className="block text-xs text-slate-500">{text}</span>
+    </button>
+  )
+
   return (
     <Modal open title={`Venda nº ${sale.number}`} onClose={() => onClose()}>
       <ul className="mb-3 divide-y divide-slate-100 text-sm">
@@ -523,35 +707,46 @@ function SaleDetail({ sale, onClose }: { sale: Sale; onClose: (changed?: boolean
           <li key={i.id} className="flex items-center justify-between gap-2 py-1.5">
             <span>{qtyFmt(i.qty)} × {i.description}{Number(i.returned_qty) > 0 && <span className="ml-1 text-xs text-amber-600">({qtyFmt(i.returned_qty)} devolvido)</span>}</span>
             {mode === 'return' ? (
-              <Input className="w-20 text-right" inputMode="decimal" placeholder="0" value={ret[i.id] ?? ''} onChange={(e) => setRet({ ...ret, [i.id]: e.target.value })} aria-label={`Devolver ${i.description}`} />
+              <Input className="w-20 text-right" inputMode="decimal" placeholder="0" value={ret[i.id] ?? ''} onChange={(e) => setRet({ ...ret, [i.id]: e.target.value })} aria-label={`Devolver ${i.description}`} disabled={Number(i.returned_qty) >= Number(i.qty)} />
             ) : <span>{brl(Number(i.total))}</span>}
           </li>
         ))}
       </ul>
-      <div className="mb-3 flex justify-between font-semibold"><span>Total</span><span>{brl(Number(sale.total))}</span></div>
+      <div className="mb-1 flex justify-between font-semibold"><span>Total</span><span>{brl(Number(sale.total))}</span></div>
+      <div className="mb-3 text-xs text-slate-500">Pago com {sale.payments.map((p) => `${METHOD[p.method]?.label ?? p.method}${p.code ? ` ${p.code}` : ''} ${brl(Number(p.amount))}`).join(' + ')}</div>
       {sale.status === 'cancelled' && <Alert kind="info">Cancelada{sale.cancel_reason ? `: ${sale.cancel_reason}` : ''}</Alert>}
       {err && <div className="mb-2"><Alert>{err}</Alert></div>}
       {sale.status === 'completed' && mode === 'view' && (
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" onClick={() => setMode('return')}><Undo2 size={16} /> Devolução</Button>
-          <Button variant="danger" onClick={() => setMode('cancel')}>Cancelar venda</Button>
+          <Button variant="secondary" onClick={() => setMode('return')} data-testid="sale-return"><Undo2 size={16} /> Devolução</Button>
+          <Button variant="danger" onClick={() => setMode('cancel')} data-testid="sale-cancel">Cancelar venda</Button>
         </div>
       )}
       {mode === 'cancel' && (
-        <div className="flex flex-col gap-2">
-          <Field label="Motivo do cancelamento"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-          <p className="text-xs text-slate-500">Os produtos voltam ao estoque e os lançamentos da venda saem do financeiro.</p>
-          <Button variant="danger" disabled={!reason.trim()} onClick={cancel}>Confirmar cancelamento</Button>
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-2 gap-2">
+            {choice(cancelRefund === 'vale', () => setCancelRefund('vale'), 'Gerar vale-compra', `${brl(remaining)} de crédito para comprar outra peça`, 'cancel-vale')}
+            {choice(cancelRefund === 'estorno', () => setCancelRefund('estorno'), 'Devolver o dinheiro', 'Estorno: os lançamentos saem do financeiro', 'cancel-estorno')}
+          </div>
+          {cancelRefund === 'vale' && validity}
+          <Field label="Motivo do cancelamento"><Input value={reason} onChange={(e) => setReason(e.target.value)} data-testid="cancel-reason" /></Field>
+          <p className="text-xs text-slate-500">
+            Os produtos voltam ao estoque.{' '}
+            {cancelRefund === 'vale' ? 'O valor recebido continua no financeiro e fica guardado como crédito no vale.' : `O valor sai do financeiro e precisa ser devolvido à pessoa.${paidWithVale > 0 ? ` Os ${brl(paidWithVale)} pagos com vale voltam para o vale.` : ''}`}
+          </p>
+          <Button variant="danger" disabled={!reason.trim()} loading={busy} onClick={cancel} data-testid="cancel-confirm">{cancelRefund === 'vale' ? 'Cancelar e gerar vale' : 'Cancelar e estornar'}</Button>
         </div>
       )}
       {mode === 'return' && (
         <div className="flex flex-col gap-2">
           <Field label="Como devolver o valor">
-            <Select value={refund} onChange={(e) => setRefund(e.target.value)}>
-              <option value="dinheiro">Dinheiro do caixa</option><option value="pix">Pix</option><option value="cartao">Estorno no cartão</option><option value="troca">Troca (sem devolver valor)</option>
+            <Select value={refund} onChange={(e) => setRefund(e.target.value)} data-testid="return-method">
+              <option value="vale">Vale-compra (crédito na loja)</option><option value="dinheiro">Dinheiro do caixa</option><option value="pix">Pix</option><option value="cartao">Estorno no cartão</option><option value="troca">Troca (sem devolver valor)</option>
             </Select>
           </Field>
-          <Button onClick={doReturn}>Registrar devolução</Button>
+          {refund === 'vale' && validity}
+          {retAmount > 0 && <p className="text-sm">Valor devolvido: <b data-testid="return-amount">{brl(retAmount)}</b>{refund === 'vale' ? ' em vale-compra' : ''}</p>}
+          <Button onClick={doReturn} loading={busy} data-testid="return-confirm">Registrar devolução</Button>
         </div>
       )}
     </Modal>
