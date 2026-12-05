@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Calendar, CheckCircle2, ClipboardList, DollarSign, Eye, EyeOff, FileText, Lock, Plus, Users } from 'lucide-react'
+import { AlertTriangle, Calendar, ShoppingCart, CheckCircle2, ClipboardList, DollarSign, Eye, EyeOff, FileText, Lock, Plus, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { OnboardingChecklist } from '../components/OnboardingChecklist'
 import { useAuth } from '../auth/AuthProvider'
@@ -32,6 +32,7 @@ export default function Dashboard() {
   const [data, setData] = useState<Summary | null>(null)
   const [today, setToday] = useState<TodayItem[]>([])
   const [pending, setPending] = useState<PendingQuote[]>([])
+  const [salesToday, setSalesToday] = useState<{ id: string; number: number; total: number; created_at: string; client_id: string | null; status: string }[]>([])
   const [error, setError] = useState('')
   // valores ficam com "olho fechado" por padrão; quem tem permissão pode abrir
   const [show, setShow] = useState(() => { try { return localStorage.getItem(SHOW_KEY) === '1' } catch { return false } })
@@ -48,7 +49,9 @@ export default function Dashboard() {
       supabase.from('appointments').select('title, starts_at, client_id').eq('tenant_id', t).gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at'),
       supabase.from('service_orders').select('number, title, scheduled_at, client_id, status').eq('tenant_id', t).gte('scheduled_at', start.toISOString()).lt('scheduled_at', end.toISOString()).order('scheduled_at'),
       supabase.from('quotes').select('id, number, title, total, client_id, valid_until').eq('tenant_id', t).eq('status', 'sent').order('created_at', { ascending: false }).limit(5),
-    ]).then(([s, a, o, q]) => {
+      supabase.from('sales').select('id, number, total, created_at, client_id, status').eq('tenant_id', t).gte('created_at', start.toISOString()).lt('created_at', end.toISOString()).order('created_at', { ascending: false }).limit(50),
+    ]).then(([s, a, o, q, sl]) => {
+      setSalesToday((sl.data as typeof salesToday) ?? [])
       if (s.error) return setError('Não foi possível carregar a Central.')
       setData(s.data as Summary)
       const appts = ((a.data ?? []) as { title: string; starts_at: string; client_id: string | null }[]).map((x) => ({ at: x.starts_at, title: x.title, sub: x.client_id ?? '', to: '/agenda', kind: 'appt' as const }))
@@ -137,13 +140,39 @@ export default function Dashboard() {
                   ))}
                 </ul>
               )}
-            </Card> : (
+            </Card> : ok('sales') ? <Card className="p-4" data-testid="dash-sales-today">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="font-medium">Vendas de hoje</p>
+                <Link to="/vendas" className="text-sm text-brand-600 hover:underline">Abrir caixa</Link>
+              </div>
+              {(() => {
+                const done = salesToday.filter((x) => x.status !== 'cancelled')
+                if (!done.length) return <p className="py-4 text-center text-sm text-slate-500">Nenhuma venda hoje ainda.</p>
+                return (
+                  <>
+                    <div className="mb-2 flex items-baseline justify-between rounded-lg bg-slate-50 px-3 py-2">
+                      <span className="text-sm text-slate-500">{done.length} {done.length === 1 ? 'venda' : 'vendas'}</span>
+                      <span className="text-lg font-semibold">{show ? brl(done.reduce((t, x) => t + Number(x.total), 0)) : '••••'}</span>
+                    </div>
+                    <ul className="flex flex-col gap-1">
+                      {done.slice(0, 5).map((x) => (
+                        <li key={x.id} className="flex items-center gap-3 rounded-lg p-2 text-sm">
+                          <span className="w-12 shrink-0 font-semibold text-brand-700">{fmtTime(x.created_at)}</span>
+                          <span className="min-w-0 flex-1 truncate">Venda nº {x.number}{x.client_id && clientName.get(x.client_id) ? ` · ${clientName.get(x.client_id)}` : ''}</span>
+                          <span className="font-medium">{show ? brl(Number(x.total)) : '••••'}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )
+              })()}
+            </Card> : (access('agenda') === 'locked' || access('sales') === 'locked') ? (
               <Link to="/empresa/planos">
-                <Card className="flex h-full items-center gap-3 border-dashed p-4 text-sm text-slate-500 hover:border-brand-500">
-                  <Lock size={18} className="shrink-0 text-amber-600" /> Agenda e Financeiro fazem parte dos planos pagos. Toque para ver os planos.
+                <Card className="flex h-full items-center gap-3 border-dashed p-4 text-sm text-slate-500 hover:border-brand-500" data-testid="dash-plan-lock">
+                  <Lock size={18} className="shrink-0 text-amber-600" /> {access('agenda') === 'locked' ? 'A agenda' : 'A frente de caixa'} faz parte dos planos pagos. Toque para ver os planos.
                 </Card>
               </Link>
-            )}
+            ) : <Card className="p-4"><div className="flex items-center gap-2 font-medium"><ShoppingCart size={18} className="text-slate-400" /> Tudo em dia</div><p className="mt-1 text-sm text-slate-500">Os atalhos do seu ramo ficam no menu.</p></Card>}
 
             {ok('quotes') && <Card className="p-4">
               <div className="mb-3 flex items-center justify-between">
