@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight, BarChart3, Building2, Calendar, CircleHelp, ClipboardList, CornerDownLeft, FileSignature, FileText, LayoutDashboard, LifeBuoy, MessagesSquare,
-  Package, Plug, Search, ShoppingCart, Sparkles, Target, User, UserCog, Users, Wallet, Wrench,
-} from 'lucide-react'
+  Package, Plug, Search, ShoppingCart, Sparkles, Target, User, UserCog, Users, Wallet, Wrench, Lightbulb } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { allowed, Kbd, quickActions } from '../lib/shortcuts'
@@ -39,6 +38,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       { id: 'p-stock', group: 'Telas', label: 'Estoque', to: '/estoque', icon: Package, words: 'produtos', show: ok('stock') },
       { id: 'p-pdv', group: 'Telas', label: 'Frente de caixa', to: '/vendas', icon: ShoppingCart, words: 'pdv venda caixa', show: ok('sales') },
       { id: 'p-fin', group: 'Telas', label: 'Financeiro', to: '/financeiro', icon: Wallet, words: 'contas pagar receber', show: ok('finance') },
+      { id: 'p-suggest', group: 'Telas', label: 'Sugestões de melhoria', to: '/sugestoes', icon: Lightbulb, words: 'ideia pedido melhoria sugestão problema', show: true },
       { id: 'p-cash', group: 'Telas', label: 'Caixas (falta e sobra)', to: '/financeiro?aba=caixas', icon: Wallet, words: 'fechamento caixa quebra sangria', show: ok('finance') && ok('sales') },
       { id: 'p-chat', group: 'Telas', label: 'Atendimento', to: '/atendimento', icon: MessagesSquare, words: 'whatsapp conversas chat', show: ok('chat') },
       { id: 'p-contracts', group: 'Telas', label: 'Contratos', to: '/empresa/contratos', icon: FileSignature, show: ok('contracts') },

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Building2, Calendar, ChevronDown, CircleHelp, LayoutDashboard, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
+  Building2, Calendar, ChevronDown, CircleHelp, LayoutDashboard, Lightbulb, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import type { Module } from '../lib/supabase'
@@ -13,6 +13,7 @@ import { appName } from '../lib/env'
 import { Avatar, ThemeSwitch } from './UserBits'
 import { useChatCounts } from '../lib/notify'
 import { CommandPalette } from './CommandPalette'
+import { useFeedbackCounts } from './Feedback'
 import { allowed, Kbd, quickActions } from '../lib/shortcuts'
 
 type Item = { to: string; label: string; icon: typeof LayoutDashboard; module?: Module; anyOf?: Module[]; techOnly?: boolean }
@@ -33,6 +34,7 @@ const NAV: Item[] = [
 
 export default function Layout() {
   const { profile, current, memberships, selectTenant, access, isFree, isPlatformAdmin, signOut, segment, perm, can } = useAuth()
+  const fr = useFeedbackCounts()
   const navigate = useNavigate()
   const [palette, setPalette] = useState(false)
   const [openSub, setOpenSub] = useState<Record<string, boolean>>({})
@@ -184,15 +186,20 @@ export default function Layout() {
           </div>
         ))}
         {isPlatformAdmin && (
-          <NavLink to="/admin" className={linkCls} onClick={() => setDrawer(false)}>
+          <NavLink to={fr.admin_unread > 0 ? '/admin?aba=sugestoes' : '/admin'} className={linkCls} onClick={() => setDrawer(false)}>
             <ShieldCheck size={18} /> Admin da plataforma
+            {fr.admin_unread > 0 && <span className="ml-auto rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title="Sugestões sem resposta" data-testid="nav-admin-fr">{fr.admin_unread}</span>}
           </NavLink>
         )}
       </nav>
 
       <div className="border-t border-slate-200 pt-3">
         <div className="px-1"><ThemeSwitch compact /></div>
-        <NavLink to="/ajuda" onClick={() => setDrawer(false)} className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">
+        <NavLink to="/sugestoes" onClick={() => setDrawer(false)} className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100" data-testid="nav-suggestions">
+          <Lightbulb size={16} /> Sugestões de melhoria
+          {fr.my_unread > 0 && <span className="ml-auto rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" data-testid="nav-suggestions-badge">{fr.my_unread}</span>}
+        </NavLink>
+        <NavLink to="/ajuda" onClick={() => setDrawer(false)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">
           <CircleHelp size={16} /> Ajuda e suporte
         </NavLink>
         <button onClick={signOut} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">

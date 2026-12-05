@@ -30,6 +30,7 @@ import OrderTypes from './pages/OrderTypes'
 import Integrations from './pages/Integrations'
 import Receivables from './pages/Receivables'
 import SalesReport from './pages/SalesReport'
+import Suggestions from './pages/Suggestions'
 import ServicePlans from './pages/ServicePlans'
 import Stock from './pages/Stock'
 import Pos from './pages/Pos'
@@ -150,6 +151,7 @@ export function mount() {
             <Route path="atendimento" element={<RequireModule module="chat"><Chat /></RequireModule>} />
             <Route path="perfil" element={<Profile />} />
             <Route path="ajuda" element={<Help />} />
+            <Route path="sugestoes" element={<Suggestions />} />
             <Route path="empresa/auditoria" element={<RequireRole roles={['owner', 'admin']}><Audit /></RequireRole>} />
             <Route path="admin" element={<RequirePlatformAdmin><Admin /></RequirePlatformAdmin>} />
           </Route>

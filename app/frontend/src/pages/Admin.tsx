@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom'
 import { useCallback, useEffect, useState } from 'react'
 import { Boxes, Clock, Search, Shield, Sparkles } from 'lucide-react'
 import { ModulesCatalog, TenantModulesModal } from '../components/AdminModules'
@@ -7,6 +8,8 @@ import { PLAN_LABEL, STATUS_LABEL, brl, daysUntil, fmtDate } from '../lib/format
 import { freeDeadlines } from './Plans'
 import { PlatformBilling } from '../components/PlatformBilling'
 import { EnvironmentSettings } from '../components/EnvironmentSettings'
+import { AdminSuggestions } from '../components/AdminSuggestions'
+import { useFeedbackCounts } from '../components/Feedback'
 import { Alert, Badge, Button, Card, Input, PageHeader, Select, Spinner } from '../components/ui'
 
 interface Stats { tenants: number; tenants_active: number; tenants_trial: number; tenants_free: number; users: number; requests_pending: number }
@@ -32,7 +35,10 @@ export default function Admin() {
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [tab, setTab] = useState<'empresas' | 'modulos' | 'planos' | 'ambiente'>('empresas')
+  const [tab, setTab] = useState<'empresas' | 'sugestoes' | 'modulos' | 'planos' | 'ambiente'>('empresas')
+  const frCounts = useFeedbackCounts()
+  const loc = useLocation()
+  useEffect(() => { if (new URLSearchParams(loc.search).get('aba') === 'sugestoes') setTab('sugestoes') }, [loc.search])
   const [modsOf, setModsOf] = useState<TenantRow | null>(null)
 
   const load = useCallback(async () => {
@@ -89,12 +95,15 @@ export default function Admin() {
       {notice && <div className="mb-4"><Alert kind="success">{notice}</Alert></div>}
 
       <div className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
-        {([['empresas', 'Empresas'], ['modulos', 'Módulos'], ['planos', 'Planos e cobrança'], ['ambiente', 'Ambiente']] as const).map(([k, l]) => (
+        {([['empresas', 'Empresas'], ['sugestoes', 'Sugestões'], ['modulos', 'Módulos'], ['planos', 'Planos e cobrança'], ['ambiente', 'Ambiente']] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-testid={`admin-tab-${k}`}
-            className={`-mb-px shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium ${tab === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{l}</button>
+            className={`-mb-px shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium ${tab === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+            {l}{k === 'sugestoes' && frCounts.admin_unread > 0 && <span className="ml-1.5 rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">{frCounts.admin_unread}</span>}
+          </button>
         ))}
       </div>
 
+      {tab === 'sugestoes' && <AdminSuggestions />}
       {tab === 'modulos' && <ModulesCatalog />}
       {tab === 'planos' && <PlatformBilling />}
       {tab === 'ambiente' && <EnvironmentSettings />}
