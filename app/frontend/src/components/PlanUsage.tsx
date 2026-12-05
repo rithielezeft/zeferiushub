@@ -17,7 +17,7 @@ export function PlanUsage() {
   useEffect(() => { if (current) supabase.rpc('plan_usage', { p_tenant: current.tenant.id }).then(({ data }) => setU(data as Usage)) }, [current])
   if (!current || !u) return null
   const free = isFree
-  const end = free ? freeDeadlines(u.trial_ends_at).block.toISOString() : u.paid_until
+  const end = free ? freeDeadlines(u.trial_ends_at).block : u.paid_until
   const left = end ? daysTo(end) : null
   const pctUsers = Math.min(100, Math.round((u.users / Math.max(1, u.user_limit)) * 100))
   const tiles = [

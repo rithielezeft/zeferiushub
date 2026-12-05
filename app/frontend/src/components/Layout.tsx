@@ -14,6 +14,7 @@ import { Avatar, ThemeSwitch } from './UserBits'
 import { useChatCounts } from '../lib/notify'
 import { CommandPalette } from './CommandPalette'
 import { useFeedbackCounts } from './Feedback'
+import { ErrorBoundary } from './ErrorBoundary'
 import { allowed, Kbd, quickActions } from '../lib/shortcuts'
 
 type Item = { to: string; label: string; icon: typeof LayoutDashboard; module?: Module; anyOf?: Module[]; techOnly?: boolean }
@@ -245,9 +246,9 @@ export default function Layout() {
 
       <main className="pb-safe w-full min-w-0 lg:ml-64 lg:w-[calc(100%-16rem)]">
         <FreeBanner />
-        {wide ? <div className="p-0 sm:p-3 lg:p-4"><Outlet /></div> : (
+        {wide ? <div className="p-0 sm:p-3 lg:p-4"><ErrorBoundary key={location.pathname}><Outlet /></ErrorBoundary></div> : (
           <div className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">
-            <Outlet />
+            <ErrorBoundary key={location.pathname}><Outlet /></ErrorBoundary>
           </div>
         )}
       </main>
