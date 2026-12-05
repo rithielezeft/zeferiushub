@@ -50,7 +50,7 @@ export interface Segment {
 
 export type ModuleKey = 'clients' | 'quotes' | 'orders' | 'contracts' | 'agenda' | 'finance' | 'stock' | 'sales' | 'chat'
 export const ALL_MODULES: ModuleKey[] = ['clients', 'orders', 'quotes', 'contracts', 'agenda', 'finance', 'stock', 'sales', 'chat']
-const RETAIL_MODULES: ModuleKey[] = ['clients', 'sales', 'stock', 'finance', 'quotes', 'chat']
+const RETAIL_MODULES: ModuleKey[] = ['clients', 'sales', 'stock', 'finance', 'chat']
 
 export interface Examples {
   service: string
