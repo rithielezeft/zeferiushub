@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowLeft, Check, Eraser, Layers, Printer, Ruler, Search, Tag } from 'lucide-react'
+import { ArrowLeft, Barcode, Check, Eraser, Layers, Printer, Ruler, Search, Tag, Wand2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { brl } from '../lib/format'
@@ -19,7 +19,7 @@ const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.str
 /** Estoque → Etiquetas: escolha o modelo (rolo térmico, Pimaco, folha comum ou medida própria), os produtos e imprima. */
 export default function Labels() {
   const { current } = useAuth()
-  const { list } = useProducts()
+  const { list, reload } = useProducts()
   const loc = useLocation()
   const last = load(LAST_STORE, { template: 'r-50x25-2', options: LABEL_OPTIONS_DEFAULT })
   const [tplId, setTplId] = useState<string>(last.template)
@@ -69,6 +69,20 @@ export default function Labels() {
   const previewItems = labelItems.length ? labelItems.slice(0, per - skipN) : items.slice(0, Math.min(per, 3)).map(toItem)
   const preview = labelsDocument(previewItems, tpl, opt, store, skipN, true)
   const scale = Math.min(1, 520 / (((tpl.kind === 'sheet' ? tpl.pageW! : rollWidth(tpl)) * 96) / 25.4 + 20))
+
+  // sem código de barras: a etiqueta sairia com o código interno (P00012); melhor gerar um EAN-13 de verdade
+  const missing = (chosen.length ? chosen : items).filter((p) => !p.barcode)
+  const [genBusy, setGenBusy] = useState(false)
+  const [genMsg, setGenMsg] = useState('')
+  async function genCodes() {
+    if (!current || !missing.length) return
+    setGenBusy(true); setErr(''); setGenMsg('')
+    const { data, error } = await supabase.rpc('generate_barcodes', { p_tenant: current.tenant.id, p_ids: missing.map((p) => p.id) })
+    setGenBusy(false)
+    if (error) return setErr(error.message)
+    setGenMsg(`${(data as { count: number }).count} código(s) gerado(s), sem repetir nenhum.`)
+    reload()
+  }
 
   function print() {
     setErr('')
@@ -134,6 +148,13 @@ export default function Labels() {
               {tooSmall && <Alert kind="info">Em alguns produtos o código de barras não cabe legível nesta largura: nelas aparece só o número. Use uma etiqueta maior ou cadastre o EAN (fica mais curto).</Alert>}
             </Card>
 
+            {(missing.length > 0 || genMsg) && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm" data-testid="labels-nocode">
+                <Barcode size={17} className="text-amber-700" />
+                <span className="min-w-0 flex-1 text-amber-900">{missing.length ? <><b>{missing.length}</b> {chosen.length ? 'dos escolhidos' : missing.length === 1 ? 'produto' : 'produtos'} sem código de barras. Gere automático (EAN-13 interno, começa com 20) para a etiqueta e o leitor funcionarem.</> : genMsg}</span>
+                {missing.length > 0 && <Button variant="secondary" onClick={genCodes} loading={genBusy} data-testid="labels-gen-codes"><Wand2 size={16} /> Gerar códigos</Button>}
+              </div>
+            )}
             <Card className="flex flex-col gap-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold">Produtos <span className="ml-1 text-xs font-normal text-slate-500" data-testid="label-count">{chosen.length} {chosen.length === 1 ? 'item diferente' : 'itens diferentes'} · {total.toLocaleString('pt-BR')} de 3.000</span></p>

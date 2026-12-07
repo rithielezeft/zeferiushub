@@ -1,6 +1,6 @@
 import { examplesOf } from '../lib/segments'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine, Camera, History, ImagePlus, Package, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Sparkles, Tag, Trash2, Truck, Upload, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Barcode, Camera, History, ImagePlus, Package, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Sparkles, Tag, Trash2, Truck, Upload, Wand2, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
@@ -84,6 +84,20 @@ export default function Stock() {
   const costValue = active.reduce((s, p) => s + Math.max(0, Number(p.stock_qty)) * Number(p.cost), 0)
   const saleValue = active.reduce((s, p) => s + Math.max(0, Number(p.stock_qty)) * Number(p.price), 0)
   const low = active.filter((p) => p.min_stock > 0 && p.stock_qty <= p.min_stock).length
+
+  // produtos sem código de barras: o sistema gera EAN-13 interno (20…), sem repetir
+  const parentsWithKids = useMemo(() => new Set(all.filter((p) => p.parent_id && p.active).map((p) => p.parent_id as string)), [all])
+  const noCode = all.filter((p) => p.active && !p.barcode && !parentsWithKids.has(p.id))
+  const [genBusy, setGenBusy] = useState(false)
+  async function genAll() {
+    if (!current) return
+    setGenBusy(true)
+    const { data, error } = await supabase.rpc('generate_barcodes', { p_tenant: current.tenant.id, p_ids: noCode.map((p) => p.id) })
+    setGenBusy(false)
+    if (error) return setNotice({ kind: 'error', text: error.message })
+    setNotice({ kind: 'success', text: `${(data as { count: number }).count} código(s) de barras gerado(s). Já dá para imprimir as etiquetas.` })
+    reload()
+  }
 
   // leitor USB/Bluetooth direto na tela (sem abrir janela): abre o produto ou cadastra o novo
   useBarcodeScanner((code) => {
@@ -194,6 +208,13 @@ export default function Stock() {
         )}
       </div>
 
+      {canEdit && noCode.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" data-testid="stock-nocode">
+          <Barcode size={16} className="text-slate-500" />
+          <span className="flex-1">{noCode.length} {noCode.length === 1 ? 'produto está' : 'produtos estão'} sem código de barras.</span>
+          <Button variant="secondary" onClick={genAll} loading={genBusy} data-testid="stock-gen-codes"><Wand2 size={16} /> Gerar códigos automáticos</Button>
+        </div>
+      )}
       {!list ? <Spinner /> : visible.length === 0 ? (
         <Empty title={all.length ? 'Nenhum produto neste filtro' : 'Nenhum produto ainda'}
           text={all.length ? undefined : `Cadastre produtos com foto, preço e código de barras, escaneie com o celular ou importe a planilha que você já tem.${segment.retail ? '' : ' Peças e materiais cadastrados aqui podem ser usados nas OS e saem do estoque sozinhos.'}`}
@@ -304,7 +325,7 @@ function ProductEditor({ product, variants = [], preset, categories, brands = []
   const { current, segment } = useAuth()
   const [vars, setVars] = useState<VarRow[]>(() => variants.filter((v) => v.active).map((v) => ({
     key: v.id, id: v.id, label: v.variant_label ?? '', size: v.variant_size ?? '', name: v.name_custom ? v.name : '', custom: !!v.name_custom,
-    price: String(v.price), cost: String(v.cost), barcode: v.barcode ?? '', stock: qtyIn(Number(v.stock_qty)), current: Number(v.stock_qty),
+    price: String(v.price), cost: String(v.cost), barcode: String(v.barcode ?? ''), stock: qtyIn(Number(v.stock_qty)), current: Number(v.stock_qty),
     min: Number(v.min_stock) ? qtyIn(Number(v.min_stock)) : '', pack: v.pack_qty ? qtyIn(Number(v.pack_qty)) : '',
   })))
   const [boxIn, setBoxIn] = useState('')
@@ -318,13 +339,28 @@ function ProductEditor({ product, variants = [], preset, categories, brands = []
   })
   const updVar = (k: string, v: Partial<VarRow>) => setVars((vs) => vs.map((x) => (x.key === k ? { ...x, ...v } : x)))
   const [f, setF] = useState({
-    name: product?.name ?? '', barcode: product?.barcode ?? preset?.barcode ?? '', sku: product?.sku ?? '', category: product?.category ?? '',
+    name: product?.name ?? '', barcode: String(product?.barcode ?? preset?.barcode ?? ''), sku: String(product?.sku ?? ''), category: product?.category ?? '',
     brand: product?.brand ?? '', unit: product?.unit ?? 'un', cost: product ? String(product.cost) : '', price: product ? String(product.price) : '',
     markup: '', min_stock: product ? String(product.min_stock) : '', initial: '', description: product?.description ?? '', active: product?.active ?? true,
     pack: product?.pack_qty ? qtyIn(Number(product.pack_qty)) : '',
   })
   const isPack = PACK_UNITS.includes(f.unit)
   const boxPieces = vars.reduce((t, v) => t + num(v.pack), 0)
+  /** próximo código interno livre (EAN-13 começando com 20), reservado no servidor para não repetir */
+  async function newCode(): Promise<string | null> {
+    if (!current) return null
+    const { data, error } = await supabase.rpc('next_barcode', { p_tenant: current.tenant.id })
+    if (error) { setError(error.message); return null }
+    return String(data)
+  }
+  async function genVarCodes() {
+    for (const v of vars) {
+      if (v.barcode.trim()) continue
+      const c = await newCode()
+      if (!c) return
+      updVar(v.key, { barcode: c })
+    }
+  }
   const autoName = (v: VarRow) => `${(f.name || 'Produto').trim()} - ${v.label.trim()}${v.size.trim() ? ` ${v.size.trim()}` : ''}`
   const [attrs, setAttrs] = useState<Record<string, string>>(product?.attributes ?? {})
   const [image, setImage] = useState<string | null>(product?.image ?? null)
@@ -438,8 +474,9 @@ function ProductEditor({ product, variants = [], preset, categories, brands = []
           <div className="grid grid-cols-2 gap-3">
             <Field label="Código de barras (EAN)">
               <div className="flex gap-1">
-                <Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} inputMode="numeric" className="font-mono" />
+                <Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} inputMode="numeric" className="font-mono" data-testid="product-barcode" />
                 <Button type="button" variant="secondary" onClick={() => setScan(true)} className="px-3" aria-label="Escanear código"><ScanLine size={16} /></Button>
+                <Button type="button" variant="secondary" onClick={async () => { const c = await newCode(); if (c) setF((x) => ({ ...x, barcode: c })) }} disabled={!!String(f.barcode ?? "").trim()} className="px-3" aria-label="Gerar código automático" title="Gerar código automático (sem repetir)" data-testid="product-gen-code"><Wand2 size={16} /></Button>
               </div>
             </Field>
             <Field label="SKU / referência"><Input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field>
@@ -506,6 +543,9 @@ function ProductEditor({ product, variants = [], preset, categories, brands = []
                 Bipar o código do produto principal{f.barcode ? ` (${f.barcode})` : ''} no caixa vende a caixa inteira{num(f.price) > 0 ? ` por ${brl(num(f.price))}` : ''}.
               </p>
             )}
+            {vars.some((v) => !v.barcode.trim()) && (
+              <button type="button" onClick={genVarCodes} className="mb-2 inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline" data-testid="variants-gen-codes"><Wand2 size={15} /> Gerar código de barras para as variações sem código</button>
+            )}
             {vars.length > 0 && (
               <div className="flex flex-col gap-2" data-testid="variants-table">
                 {vars.map((v) => (
@@ -518,7 +558,7 @@ function ProductEditor({ product, variants = [], preset, categories, brands = []
                     <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                       <Field label="Preço (R$)"><Input inputMode="decimal" value={v.price} placeholder={f.price || '0'} onChange={(e) => updVar(v.key, { price: e.target.value })} aria-label={`Preço ${v.label}`} data-testid="variant-price" /></Field>
                       <Field label="Custo (R$)"><Input inputMode="decimal" value={v.cost} placeholder={f.cost || '0'} onChange={(e) => updVar(v.key, { cost: e.target.value })} aria-label={`Custo ${v.label}`} /></Field>
-                      <div className="col-span-2 sm:col-span-1 lg:col-span-1"><Field label="Código de barras"><Input value={v.barcode} onChange={(e) => updVar(v.key, { barcode: e.target.value })} className="font-mono" inputMode="numeric" aria-label={`Código de barras ${v.label}`} data-testid="variant-barcode" /></Field></div>
+                      <div className="col-span-2 sm:col-span-1 lg:col-span-1"><Field label="Código de barras"><div className="flex gap-1"><Input value={v.barcode} onChange={(e) => updVar(v.key, { barcode: e.target.value })} className="min-w-0 font-mono" inputMode="numeric" aria-label={`Código de barras ${v.label}`} data-testid="variant-barcode" />{!v.barcode.trim() && <Button type="button" variant="secondary" className="shrink-0 px-2.5" onClick={async () => { const c = await newCode(); if (c) updVar(v.key, { barcode: c }) }} aria-label={`Gerar código ${v.label}`} title="Gerar código automático" data-testid="variant-gen-code"><Wand2 size={15} /></Button>}</div></Field></div>
                       <Field label={v.id ? `Estoque (${isPack ? 'un' : f.unit})` : `Qtd. inicial (${isPack ? 'un' : f.unit})`}><Input inputMode="decimal" value={v.stock} placeholder="0" onChange={(e) => updVar(v.key, { stock: e.target.value })} aria-label={`Estoque ${v.label}`} data-testid="variant-stock" /></Field>
                       <Field label="Alerta abaixo de"><Input inputMode="decimal" value={v.min} placeholder="0" onChange={(e) => updVar(v.key, { min: e.target.value })} aria-label={`Estoque mínimo ${v.label}`} data-testid="variant-min" /></Field>
                       {isPack && <Field label="Na caixa (peças)"><Input inputMode="decimal" value={v.pack} placeholder="0" onChange={(e) => updVar(v.key, { pack: e.target.value })} aria-label={`Peças de ${v.label} na caixa`} data-testid="variant-pack" /></Field>}
