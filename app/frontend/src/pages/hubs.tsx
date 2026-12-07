@@ -1,6 +1,6 @@
 import { IllustratedTile, TILE_COLORS } from '../components/IllustratedTile'
 import {
-  ArrowDownCircle, ArrowUpCircle, BarChart3, Building2, Package, Store, TrendingUp, ShoppingCart, Ticket, Settings2, PackagePlus, Tag, Truck, Upload, AlertTriangle, LayoutGrid, Code2, History, LifeBuoy, MapPinned, Plug, Target, ClipboardList, FileSignature, FileText, ListChecks, Lock, PieChart, Sparkles, UserCog, UserPlus, Users, Wallet, Repeat,
+  Bike, ChefHat, Leaf, ShoppingBasket, ArrowDownCircle, ArrowUpCircle, BarChart3, Building2, Package, Store, TrendingUp, ShoppingCart, Ticket, Settings2, PackagePlus, Tag, Truck, Upload, AlertTriangle, LayoutGrid, Code2, History, LifeBuoy, MapPinned, Plug, Target, ClipboardList, FileSignature, FileText, ListChecks, Lock, PieChart, Sparkles, UserCog, UserPlus, Users, Wallet, Repeat,
 } from 'lucide-react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth, type Access } from '../auth/AuthProvider'
@@ -105,7 +105,7 @@ export function FinanceHub() {
 }
 
 export function StockHub() {
-  const { access } = useAuth()
+  const { access, segment } = useAuth()
   const a = access('stock')
   const edit = (a === 'edit' ? 'edit' : a === 'locked' ? 'locked' : 'none') as Access
   return (
@@ -113,7 +113,12 @@ export function StockHub() {
       title="Estoque"
       subtitle="Produtos, etiquetas, compras e o que está acabando"
       tiles={[
-        { to: '/estoque/produtos', label: 'Produtos', desc: 'Lista, variações, entradas, saídas e histórico', icon: Package, access: a, hotkey: 'F10' },
+        { to: '/estoque/produtos', label: segment.delivery ? 'Cardápio' : 'Produtos', desc: segment.delivery ? 'Pratos, bebidas e combos com preço e foto' : 'Lista, variações, entradas, saídas e histórico', icon: Package, access: a, hotkey: 'F10' },
+        ...(segment.delivery ? [
+          { to: '/estoque/receitas', label: 'Fichas técnicas', desc: 'Insumos de cada prato, custo real, CMV e preço por canal', icon: ChefHat, access: a },
+          { to: '/estoque/insumos', label: 'Insumos', desc: 'Ingredientes e embalagens com estoque e custo', icon: Leaf, access: a },
+          { to: '/estoque/mercado', label: 'Compra no mercado', desc: 'Lance a compra: estoque, custo e receitas se atualizam', icon: ShoppingBasket, access: edit },
+        ] as Tile[] : []),
         { to: '/estoque/produtos/novo', label: 'Cadastrar produto', desc: 'Novo produto com foto, preço, código e variações', icon: PackagePlus, access: edit },
         { to: '/estoque/etiquetas', label: 'Etiquetas', desc: 'Código de barras e preço: rolo, Pimaco e gôndola', icon: Tag, access: a },
         { to: '/estoque/compras', label: 'Compras', desc: 'Pedidos aos fornecedores e recebimento', icon: Truck, access: a },
@@ -125,7 +130,7 @@ export function StockHub() {
 }
 
 export function SalesHubPage() {
-  const { access, can } = useAuth()
+  const { access, can, segment } = useAuth()
   const { search } = useLocation()
   // volta do app da InfinitePay (endereço antigo): segue para o caixa com os dados do pagamento
   if (new URLSearchParams(search).get('infinitetap')) return <Navigate to={`/vendas/caixa${search}`} replace />
@@ -135,6 +140,7 @@ export function SalesHubPage() {
       title="Frente de caixa"
       subtitle="Vender no balcão, devoluções, vales e maquininhas"
       tiles={[
+        ...(segment.delivery ? [{ to: '/delivery', label: 'Pedidos delivery', desc: 'iFood, WhatsApp, telefone e retirada: do preparo à entrega', icon: Bike, access: s }] as Tile[] : []),
         { to: '/vendas/caixa', label: 'Vender', desc: 'Abrir o caixa e vender com leitor ou câmera', icon: ShoppingCart, access: s, hotkey: 'F4' },
         { to: '/vendas/caixa?abrir=vendas', label: 'Vendas e devoluções', desc: 'Buscar a compra do cliente, devolver ou cancelar', icon: History, access: s },
         { to: '/vendas/caixa?abrir=vales', label: 'Vales-compra', desc: 'Vales emitidos, saldos e validade', icon: Ticket, access: s },

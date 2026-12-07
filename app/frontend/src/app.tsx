@@ -42,6 +42,7 @@ import Portal from './pages/Portal'
 import Tickets from './pages/Tickets'
 import Goals from './pages/Goals'
 import Purchases from './pages/Purchases'
+import DeliveryBoard, { Ingredients, MarketPurchase, Recipes } from './pages/Delivery'
 import Audit from './pages/Audit'
 import Help from './pages/Help'
 import Chat from './pages/Chat'
@@ -155,6 +156,10 @@ export function mount() {
             <Route path="vendas/relatorio" element={<Navigate to="/financeiro/relatorio-vendas" replace />} />
             <Route path="vendas/vendidos" element={<Navigate to="/financeiro/vendidos" replace />} />
             <Route path="estoque/compras" element={<RequireModule module="stock"><Purchases /></RequireModule>} />
+            <Route path="delivery" element={<RequireModule module="sales"><DeliveryBoard /></RequireModule>} />
+            <Route path="estoque/insumos" element={<RequireModule module="stock"><Ingredients /></RequireModule>} />
+            <Route path="estoque/receitas" element={<RequireModule module="stock"><Recipes /></RequireModule>} />
+            <Route path="estoque/mercado" element={<RequireModule module="stock"><MarketPurchase /></RequireModule>} />
             <Route path="metas" element={<RequirePerm perm="goals"><Goals /></RequirePerm>} />
             <Route path="estoque" element={<RequireModule module="stock"><StockHub /></RequireModule>} />
             <Route path="estoque/produtos" element={<RequireModule module="stock"><Stock /></RequireModule>} />

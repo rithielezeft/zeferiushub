@@ -15,7 +15,7 @@ const ST = { draft: { label: 'Rascunho', tone: 'slate' }, ordered: { label: 'Ped
 export default function Purchases() {
   const { current, access } = useAuth()
   const canEdit = access('stock') === 'edit'
-  const { list: products, reload: reloadProducts } = useProducts()
+  const { list: products, reload: reloadProducts } = useProducts('all')
   const [tab, setTab] = useState<'orders' | 'suppliers'>('orders')
   const [pos, setPos] = useState<PO[] | null>(null)
   const [suppliers, setSuppliers] = useState<Supplier[]>([])

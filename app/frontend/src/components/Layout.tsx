@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Building2, Calendar, Megaphone, ChevronDown, CircleHelp, LayoutDashboard, Lightbulb, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
+  Bike, Building2, Calendar, Megaphone, ChevronDown, CircleHelp, LayoutDashboard, Lightbulb, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import type { Module } from '../lib/supabase'
@@ -28,6 +28,7 @@ const NAV: Item[] = [
   { to: '/tecnico', label: 'Minha agenda', icon: MapPinned, module: 'orders', techOnly: true },
   { to: '/estoque', label: 'Estoque', icon: Package, module: 'stock' },
   { to: '/vendas', label: 'Frente de caixa', icon: ShoppingCart, module: 'sales' },
+  { to: '/delivery', label: 'Delivery', icon: Bike, module: 'sales' },
   { to: '/financeiro', label: 'Financeiro', icon: Wallet, anyOf: ['finance', 'sales'] },
   { to: '/atendimento', label: 'Atendimento', icon: MessagesSquare, module: 'chat' },
   { to: '/empresa', label: 'Empresa', icon: Building2 },
@@ -40,14 +41,17 @@ export default function Layout() {
   const [palette, setPalette] = useState(false)
   const [openSub, setOpenSub] = useState<Record<string, boolean>>({})
   // comércio: Estoque vem logo depois da Central e entra na barra do celular no lugar da Agenda
-  const MOBILE_TABS = segment.retail ? ['/', '/vendas', '/estoque', '/clientes'] : ['/', '/clientes', '/tecnico', '/agenda']
+  const MOBILE_TABS = segment.delivery ? ['/', '/delivery', '/vendas', '/estoque'] : segment.retail ? ['/', '/vendas', '/estoque', '/clientes'] : ['/', '/clientes', '/tecnico', '/agenda']
   const [drawer, setDrawer] = useState(false)
   const location = useLocation()
   const chatOn = access('chat') === 'view' || access('chat') === 'edit'
   const counts = useChatCounts(current?.tenant.id, chatOn)
   const wide = location.pathname.startsWith('/atendimento')
 
-  const nav = segment.retail ? [NAV[0], NAV[5], NAV[4], ...NAV.filter((_, i) => ![0, 3, 4, 5].includes(i))] : NAV
+  const base = NAV.filter((i) => i.to !== '/delivery' || segment.delivery)
+  const by = (to: string) => base.find((i) => i.to === to)
+  const first = segment.delivery ? ['/', '/delivery', '/vendas', '/estoque'] : segment.retail ? ['/', '/vendas', '/estoque'] : []
+  const nav = first.length ? [...first.map(by).filter((i): i is Item => !!i), ...base.filter((i) => !first.includes(i.to) && i.to !== '/tecnico')] : base
   // "Minha agenda" só aparece no menu para quem foi cadastrado como técnico
   const isTech = !!current?.is_technician
   const items = nav.filter((i) => (!i.techOnly || isTech) && (!i.module || access(i.module) !== 'none') && (!i.anyOf || i.anyOf.some((m) => access(m) !== 'none')))
@@ -79,9 +83,12 @@ export default function Layout() {
       { to: '/clientes/relatorios', label: 'Relatórios', show: perm('reports') !== 'none' },
     ],
     '/estoque': [
-      { to: '/estoque/produtos', label: 'Produtos', show: ok('stock') },
+      { to: '/estoque/produtos', label: segment.delivery ? 'Cardápio' : 'Produtos', show: ok('stock') },
       { to: '/estoque/etiquetas', label: 'Etiquetas', show: ok('stock') },
       { to: '/estoque/compras', label: 'Compras', show: ok('stock') },
+      { to: '/estoque/insumos', label: 'Insumos', show: ok('stock') && !!segment.delivery },
+      { to: '/estoque/receitas', label: 'Fichas técnicas', show: ok('stock') && !!segment.delivery },
+      { to: '/estoque/mercado', label: 'Compra no mercado', show: ok('stock') && !!segment.delivery },
     ],
     '/vendas': [
       { to: '/vendas/caixa', label: 'Vender (caixa)', show: ok('sales') },
@@ -105,7 +112,7 @@ export default function Layout() {
       { to: '/empresa/paginas', label: 'Páginas e ramos', show: admin },
     ],
   }
-  const MAIN = segment.retail ? ['/', '/vendas', '/estoque', '/clientes', '/atendimento'] : ['/', '/clientes', '/agenda', '/tecnico', '/atendimento']
+  const MAIN = segment.retail ? ['/', '/delivery', '/vendas', '/estoque', '/clientes', '/atendimento'] : ['/', '/clientes', '/agenda', '/tecnico', '/atendimento']
   const groups = [
     { title: 'Principal', list: items.filter((i) => MAIN.includes(i.to)) },
     { title: 'Gestão', list: items.filter((i) => !MAIN.includes(i.to)) },

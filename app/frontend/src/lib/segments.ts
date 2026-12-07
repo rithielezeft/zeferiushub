@@ -34,6 +34,8 @@ export interface Segment {
   orderFields: FieldDef[]
   /** Comércio: o Estoque vira o centro do sistema (menu, Central e campos de produto). */
   retail?: boolean
+  /** Delivery: pedidos por canal (iFood, WhatsApp…), insumos, ficha técnica e compras do mercado. */
+  delivery?: boolean
   /** Campos extras do produto neste ramo (tamanho, cor, faixa etária…). */
   productFields?: FieldDef[]
   /** Categorias sugeridas para os produtos. */
@@ -56,6 +58,8 @@ const FIELD_MODULES: ModuleKey[] = ['clients', 'orders', 'quotes', 'agenda', 'co
 // provedor: contratos/planos, instalação e suporte; sem orçamento nem caixa
 const ISP_MODULES: ModuleKey[] = ['clients', 'orders', 'agenda', 'contracts', 'stock', 'finance', 'chat']
 // assistência técnica: bancada + balcão (acessórios); sem agenda nem contratos
+// delivery: pedidos, cardápio e insumos; sem cadastro de clientes
+const DELIVERY_MODULES: ModuleKey[] = ['sales', 'stock', 'finance', 'chat']
 const BENCH_MODULES: ModuleKey[] = ['clients', 'orders', 'quotes', 'stock', 'sales', 'finance', 'chat']
 
 export interface Examples {
@@ -70,7 +74,7 @@ export interface Examples {
 }
 
 export type SegmentId = 'geral' | 'oficina' | 'eletrica' | 'hidraulica' | 'refrigeracao' | 'internet' | 'assistencia' | 'salao' | 'construcao'
-  | 'loja_roupas' | 'loja_brinquedos' | 'loja_utilidades' | 'varejo'
+  | 'loja_roupas' | 'loja_brinquedos' | 'loja_utilidades' | 'varejo' | 'delivery'
 
 const join = (...p: (string | undefined)[]) => p.filter((x) => x && x.trim()).join(' ')
 
@@ -387,6 +391,26 @@ export const SEGMENTS: Record<SegmentId, Segment> = {
     productCategories: [],
     productFields: [],
   },
+  delivery: {
+    id: 'delivery',
+    examples: { service: 'Entrega do pedido', material: 'Embalagem para viagem', materials: 'Embalagens, sachês, guardanapos…', quote: 'Pedido para evento', contract: 'Marmitas semanais', product: 'X-burguer artesanal', closing: 'Pedido entregue', company: 'Sabor da Casa Delivery' },
+    label: 'Delivery e alimentação',
+    description: 'Pedidos do iFood e WhatsApp, cardápio, ficha técnica e compras do mercado',
+    orderLabel: 'Pedido',
+    orderPlural: 'Pedidos',
+    orderTypes: ['Entrega', 'Retirada no balcão', 'Consumo no local'],
+    asset: null,
+    orderFields: [],
+    retail: true,
+    delivery: true,
+    modules: DELIVERY_MODULES,
+    productCategories: ['Lanches', 'Pizzas', 'Porções', 'Pratos', 'Marmitas', 'Combos', 'Açaí', 'Sobremesas', 'Bebidas', 'Adicionais'],
+    productFields: [
+      { key: 'serve', label: 'Serve quantas pessoas', type: 'number' },
+      { key: 'preparo', label: 'Tempo de preparo (min)', type: 'number' },
+      { key: 'ingredientes', label: 'Descrição no cardápio', type: 'textarea', wide: true, placeholder: 'Pão brioche, blend 180 g, cheddar, bacon…' },
+    ],
+  },
 }
 
 export const SEGMENT_LIST = Object.values(SEGMENTS)
@@ -402,6 +426,7 @@ export function segmentAdds(s: Segment): string[] {
   if (s.orderTypes.length) out.push(`tipos de OS: ${s.orderTypes.slice(0, 3).join(', ')}${s.orderTypes.length > 3 ? '…' : ''}`)
   if (s.productFields?.length) out.push(`campos do produto: ${s.productFields.map((f) => f.label.toLowerCase()).join(', ')}`)
   if (s.retail) out.push('estoque e frente de caixa em destaque')
+  if (s.delivery) out.push('pedidos de delivery por canal, insumos, ficha técnica e compras do mercado')
   return out
 }
 
@@ -425,6 +450,7 @@ export function composeSegment(primaryId: string | null | undefined, extraIds: s
     productFields: productFields.length ? productFields : undefined,
     productCategories: [...new Set(all.flatMap((x) => x.productCategories ?? []))],
     retail: base.retail,
+    delivery: all.some((x) => x.delivery),
     extras: extras.map((x) => x.id),
     modules: [...new Set(all.flatMap((x) => x.modules ?? ALL_MODULES))],
   }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Calendar, ShoppingCart, CheckCircle2, ClipboardList, DollarSign, Eye, EyeOff, FileText, Lock, Plus, Users } from 'lucide-react'
+import { AlertTriangle, Bike, Calendar, ShoppingCart, CheckCircle2, ClipboardList, DollarSign, Eye, EyeOff, FileText, Lock, Plus, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { OnboardingChecklist } from '../components/OnboardingChecklist'
 import { useAuth } from '../auth/AuthProvider'
@@ -25,7 +25,7 @@ interface TodayItem { at: string; title: string; sub: string; to: string; kind: 
 interface PendingQuote { id: string; number: number; title: string; total: number; client_id: string; valid_until: string | null }
 
 export default function Dashboard() {
-  const { current, profile, access } = useAuth()
+  const { current, profile, access, segment } = useAuth()
   const ok = (m: Parameters<typeof access>[0]) => access(m) === 'view' || access(m) === 'edit'
   const { clients } = useClientOptions()
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients])
@@ -34,6 +34,12 @@ export default function Dashboard() {
   const [pending, setPending] = useState<PendingQuote[]>([])
   const [salesToday, setSalesToday] = useState<{ id: string; number: number; total: number; created_at: string; client_id: string | null; status: string }[]>([])
   const [error, setError] = useState('')
+  const [dlActive, setDlActive] = useState<number | null>(null)
+  useEffect(() => {
+    if (!current || !segment.delivery || !ok('sales')) return
+    supabase.from('delivery_orders').select('id').eq('tenant_id', current.tenant.id).in('status', ['novo', 'preparo', 'pronto', 'saiu']).limit(500)
+      .then(({ data }) => setDlActive((data ?? []).length))
+  }, [current, segment.delivery]) // eslint-disable-line react-hooks/exhaustive-deps
   // valores ficam com "olho fechado" por padrão; quem tem permissão pode abrir
   const [show, setShow] = useState(() => { try { return localStorage.getItem(SHOW_KEY) === '1' } catch { return false } })
   const toggleShow = () => setShow((v) => { try { localStorage.setItem(SHOW_KEY, v ? '0' : '1') } catch { /* sem armazenamento */ } return !v })
@@ -69,6 +75,7 @@ export default function Dashboard() {
 
   const cards = data
     ? [
+        { label: 'Pedidos de delivery em andamento', value: dlActive ?? 0, icon: Bike, to: '/delivery', tone: 'text-red-600 bg-red-50', hide: !segment.delivery || !ok('sales') },
         { label: 'Orçamentos aguardando aprovação', value: data.quotes_pending, icon: FileText, to: '/clientes/orcamentos', tone: 'text-brand-600 bg-brand-50', hide: !ok('quotes') },
         { label: 'Serviços em andamento', value: data.orders_active, icon: ClipboardList, to: '/clientes/ordens', tone: 'text-violet-600 bg-violet-50', hide: !ok('orders') },
         { label: 'Cobranças vencidas', value: data.overdue_receivables, icon: AlertTriangle, to: '/financeiro/contas?tipo=receber', tone: 'text-red-600 bg-red-50', hide: !ok('finance') },

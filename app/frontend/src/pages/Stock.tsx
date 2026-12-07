@@ -16,6 +16,8 @@ export interface Product {
   parent_id?: string | null; variant_label?: string | null; variant_size?: string | null; pack_qty?: number | null; name_custom?: boolean
   supplier_id?: string | null; location?: string | null; expires_at?: string | null; favorite?: boolean
   pricing?: { margin: number; tax: number; card: number; other: number } | null
+  /** 'ingredient' = insumo (delivery): não aparece no caixa nem na lista de produtos */
+  kind?: 'product' | 'ingredient'; channel_prices?: Record<string, number>; recipe_yield?: number
 }
 /** Unidades de caixa/pacote: aceitam "unidades na caixa fechada". */
 export const PACK_UNITS = ['cx', 'pct', 'fardo', 'kit', 'dz']
@@ -26,14 +28,15 @@ type Filter = 'all' | 'low' | 'zero' | 'inactive'
 const qtyFmt = (n: number) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 export const productCode = (n: number) => `P${String(n).padStart(5, '0')}`
 
-export function useProducts() {
+export function useProducts(which: 'products' | 'ingredients' | 'all' = 'products') {
   const { current } = useAuth()
   const [list, setList] = useState<Product[] | null>(null)
   const reload = useCallback(async () => {
     if (!current) return
     const { data } = await supabase.from('products').select('*').eq('tenant_id', current.tenant.id).order('name').limit(5000)
-    setList((data as Product[]) ?? [])
-  }, [current])
+    const all = (data as Product[]) ?? []
+    setList(which === 'all' ? all : all.filter((p) => (p.kind === 'ingredient') === (which === 'ingredients')))
+  }, [current, which])
   useEffect(() => { reload() }, [reload])
   return { list, reload }
 }
