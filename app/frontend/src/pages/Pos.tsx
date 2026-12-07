@@ -239,6 +239,41 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
 
   // produto com variações não é vendido direto: o caixa escolhe a variação (P, M, G…)
   const parentIds = useMemo(() => new Set((products ?? []).filter((p) => p.parent_id && p.active).map((p) => p.parent_id as string)), [products])
+  // caixa fechada: variações com "na caixa" > 0; o código do principal vende a caixa toda
+  const boxOf = useMemo(() => {
+    const m = new Map<string, Product[]>()
+    for (const p of products ?? []) if (p.parent_id && p.active && Number(p.pack_qty) > 0) m.set(p.parent_id, [...(m.get(p.parent_id) ?? []), p])
+    for (const v of m.values()) v.sort((a, b) => a.number - b.number)
+    return m
+  }, [products])
+  function addBox(parent: Product, boxes = 1) {
+    const kidsIn = boxOf.get(parent.id) ?? []
+    if (!kidsIn.length) return false
+    const lines = kidsIn.map((k) => ({ p: k, qty: Number(k.pack_qty) * boxes, gross: Math.round(Number(k.pack_qty) * boxes * Number(k.price) * 100) / 100 }))
+    const sum = lines.reduce((t, l) => t + l.gross, 0)
+    const boxPrice = Number(parent.price) > 0 ? Math.round(Number(parent.price) * boxes * 100) / 100 : sum
+    // preço da caixa menor que a soma das peças: a diferença vira desconto dividido entre as peças
+    let off = Math.max(0, Math.round((sum - boxPrice) * 100) / 100)
+    const discs = lines.map((l, i) => {
+      if (i === lines.length - 1) return off
+      const d = sum > 0 ? Math.round(((sum - boxPrice > 0 ? sum - boxPrice : 0) * l.gross / sum) * 100) / 100 : 0
+      off = Math.round((off - d) * 100) / 100
+      return d
+    })
+    setCart((c) => {
+      let next = [...c]
+      lines.forEach((l, i) => {
+        const ex = next.find((x) => x.product_id === l.p.id)
+        if (ex) next = next.map((x) => (x === ex ? { ...x, qty: x.qty + l.qty, discount: Math.round((x.discount + discs[i]) * 100) / 100 } : x))
+        else next.push({ key: rid(), product_id: l.p.id, description: l.p.name, qty: l.qty, unit_price: Number(l.p.price), discount: discs[i], stock: Number(l.p.stock_qty), code: l.p.barcode ?? productCode(l.p.number) })
+      })
+      return next
+    })
+    const pieces = lines.reduce((t, l) => t + l.qty, 0)
+    setMsg({ kind: 'success', text: `${boxes > 1 ? `${boxes} caixas` : 'Caixa'} de ${parent.name}: ${pieces} peças (${lines.map((l) => `${qtyFmt(l.qty)} ${l.p.variant_label}${l.p.variant_size ? ` ${l.p.variant_size}` : ''}`).join(', ')}) · ${brl(Math.min(sum, boxPrice))}` })
+    return true
+  }
+
   const findByCode = useCallback((code: string) => {
     const c = code.trim()
     return products?.find((p) => p.active && (p.barcode === c || p.sku === c || productCode(p.number) === c.toUpperCase()))
@@ -246,9 +281,10 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
 
   const onScan = useCallback((code: string) => {
     const p = findByCode(code)
-    if (p && parentIds.has(p.id)) { beep(true); setSearch(p.name); setMsg({ kind: 'info', text: `${p.name} tem variações: escolha qual na lista.` }) }
+    if (p && boxOf.has(p.id)) { addBox(p); beep(true) }
+    else if (p && parentIds.has(p.id)) { beep(true); setSearch(p.name); setMsg({ kind: 'info', text: `${p.name} tem variações: escolha qual na lista.` }) }
     else if (p) { add(p); beep(true); setMsg(null) } else { beep(false); setMsg({ kind: 'error', text: `Código ${code} não encontrado no estoque.` }) }
-  }, [findByCode, parentIds])
+  }, [findByCode, parentIds, boxOf]) // eslint-disable-line react-hooks/exhaustive-deps
   useBarcodeScanner(onScan, !camera && !receipt && !modal)
 
   // "3*7891234567890" (ou 3x) vende 3 unidades do código; funciona com busca por nome também
@@ -258,12 +294,13 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   const matches = useMemo(() => {
     const q = searchTerm.trim().toLowerCase()
     if (!q || !products) return []
-    return products.filter((p) => p.active && !parentIds.has(p.id) && (p.name.toLowerCase().includes(q) || p.barcode?.includes(q) || p.sku?.toLowerCase().includes(q) || productCode(p.number).toLowerCase() === q || (p.brand ?? '').toLowerCase().includes(q))).slice(0, 8)
-  }, [searchTerm, products, parentIds])
+    return products.filter((p) => p.active && (!parentIds.has(p.id) || boxOf.has(p.id)) && (p.name.toLowerCase().includes(q) || p.barcode?.includes(q) || p.sku?.toLowerCase().includes(q) || productCode(p.number).toLowerCase() === q || (p.brand ?? '').toLowerCase().includes(q))).slice(0, 8)
+  }, [searchTerm, products, parentIds, boxOf])
 
   function onSearchEnter() {
     const exact = findByCode(searchTerm)
     const q = searchQty > 0 ? searchQty : 1
+    if (exact && boxOf.has(exact.id)) { addBox(exact, Math.max(1, Math.floor(q))); beep(true); setSearch(''); return }
     if (exact && parentIds.has(exact.id)) { setSearch(exact.name); setMsg({ kind: 'info', text: `${exact.name} tem variações: escolha qual na lista.` }); return }
     if (exact) { add(exact, q); beep(true); setSearch(''); return }
     if (matches.length === 1) { add(matches[0], q); setSearch('') }
@@ -393,7 +430,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     setBusy(true); setMsg(null)
     const { data, error } = await supabase.rpc('create_sale', {
       p_tenant: current.tenant.id, p_session: session.id, p_client: clientId || null,
-      p_items: cart.map((i) => ({ product_id: i.product_id, description: i.description, qty: i.qty, unit_price: i.unit_price, discount: i.discount })),
+      p_items: cart.map((i) => ({ product_id: i.product_id, description: i.description, qty: i.qty, unit_price: i.unit_price, discount: Math.min(i.discount, Math.round(i.qty * i.unit_price * 100) / 100) })),
       p_payments: pays.filter((p) => num(p.amount) > 0).map((p) => (p.method === 'vale' ? { method: p.method, amount: num(p.amount), code: p.code }
         : p.card?.status === 'processed' ? { method: p.method, amount: num(p.amount), card_payment_id: p.card.id }
         : p.tap ? { method: p.method, amount: num(p.amount), machine: p.machine, installments: p.method === 'credito' ? p.installments || 1 : null, auth: p.tap.aut || null, nsu: p.tap.nsu, card_brand: p.tap.brand || null }
@@ -496,10 +533,10 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
               {matches.length > 0 && (
                 <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
                   {matches.map((p) => (
-                    <button key={p.id} type="button" onClick={() => { add(p, searchQty > 0 ? searchQty : 1); setSearch(''); searchRef.current?.focus() }}
+                    <button key={p.id} type="button" onClick={() => { if (boxOf.has(p.id)) addBox(p, Math.max(1, Math.floor(searchQty))); else add(p, searchQty > 0 ? searchQty : 1); setSearch(''); searchRef.current?.focus() }} data-testid={boxOf.has(p.id) ? 'pos-box-option' : undefined}
                       className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-slate-50">
                       {p.image ? <img src={p.image} alt="" className="h-8 w-8 rounded object-cover" /> : <span className="h-8 w-8 rounded bg-slate-100" />}
-                      <span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="text-xs text-slate-500">{p.barcode ?? productCode(p.number)}{p.brand ? ` · ${p.brand}` : ''} · estoque {qtyFmt(p.stock_qty)}</span></span>
+                      <span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="text-xs text-slate-500">{p.barcode ?? productCode(p.number)}{p.brand ? ` · ${p.brand}` : ''} · {boxOf.has(p.id) ? <b className="text-amber-700">caixa fechada · {qtyFmt((boxOf.get(p.id) ?? []).reduce((t, k) => t + Number(k.pack_qty), 0))} peças</b> : <>estoque {qtyFmt(p.stock_qty)}</>}</span></span>
                       <span className="font-semibold">{brl(Number(p.price))}</span>
                     </button>
                   ))}
@@ -530,7 +567,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
                       onChange={(e) => { const q = num(e.target.value); if (q > 0) setCart((c) => c.map((x) => (x === i ? { ...x, qty: q } : x))) }} aria-label="Quantidade" />
                     <button className="rounded-md border border-slate-200 p-1.5 hover:bg-slate-50" aria-label="Mais" onClick={() => setCart((c) => c.map((x) => (x === i ? { ...x, qty: x.qty + 1 } : x)))}><Plus size={14} /></button>
                   </div>
-                  <div className="w-24 text-right font-semibold">{brl(lineTotal(i))}</div>
+                  <div className="w-24 text-right font-semibold">{brl(lineTotal(i))}{i.discount > 0 && <span className="block text-[11px] font-normal text-emerald-700">− {brl(i.discount)}</span>}</div>
                   <button className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Remover" onClick={() => setCart((c) => c.filter((x) => x !== i))}><Trash2 size={16} /></button>
                 </li>
               ))}

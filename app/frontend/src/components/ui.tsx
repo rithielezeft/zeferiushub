@@ -113,7 +113,7 @@ export function Spinner() {
 /** Modal que vira "folha inferior" no celular. */
 const modalStack: symbol[] = []
 
-export function Modal({ open, title, onClose, children, wide = false, headerAction }: { open: boolean; title: string; onClose: () => void; children: ReactNode; wide?: boolean; headerAction?: ReactNode }) {
+export function Modal({ open, title, onClose, children, wide = false, xl = false, headerAction }: { open: boolean; title: string; onClose: () => void; children: ReactNode; wide?: boolean; xl?: boolean; headerAction?: ReactNode }) {
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   useEffect(() => {
@@ -137,7 +137,7 @@ export function Modal({ open, title, onClose, children, wide = false, headerActi
       <div
         role="dialog"
         aria-modal="true"
-        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}
+        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl ${xl ? 'sm:max-w-5xl' : wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
