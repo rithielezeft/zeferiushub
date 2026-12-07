@@ -15,6 +15,7 @@ import DynamicFields from '../components/DynamicFields'
 import { HelpTip, Tour, type TourStep } from '../components/Tour'
 import { Alert, Button, Field, Input, Modal, Select, Spinner, Textarea } from '../components/ui'
 import { HistoryModal, MoveModal, PACK_UNITS, productCode, useProducts, type Product } from './Stock'
+import DeliveryItemForm from './DeliveryItem'
 
 const qtyFmt = (n: number) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 const qtyIn = (n: number) => String(Math.round(Number(n) * 1000) / 1000).replace('.', ',')
@@ -38,8 +39,14 @@ function goWith(navigate: (to: string, o?: { replace?: boolean }) => void, to: s
   navigate(to, { replace })
 }
 
-/** Estoque → Produto: cadastro completo em abas, com resumo ao lado, ajuda nos campos e tour guiado. */
+/** Delivery tem cadastro próprio (item do cardápio, ficha técnica e preço por canal); os outros ramos usam o cadastro de loja. */
 export default function ProductForm() {
+  const { segment } = useAuth()
+  return segment.delivery ? <DeliveryItemForm /> : <StoreProductForm />
+}
+
+/** Estoque → Produto: cadastro completo em abas, com resumo ao lado, ajuda nos campos e tour guiado. */
+function StoreProductForm() {
   const { id } = useParams()
   const { pathname, search } = useLocation()
   const nav = handoff.to === pathname + search ? handoff.data : {}

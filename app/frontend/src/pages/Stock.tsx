@@ -180,7 +180,10 @@ export default function Stock() {
     ]} />
   )
 
-  const stockBadge = (p: Product) => p.stock_qty <= 0
+  // delivery: item preparado na cozinha não tem estoque próprio (baixa os insumos da ficha técnica)
+  const stockBadge = (p: Product) => segment.delivery && (p.attributes as Record<string, string> | undefined)?.tipo !== 'revenda'
+    ? <Badge tone="blue">ficha técnica</Badge>
+    : p.stock_qty <= 0
     ? <Badge tone="red">{qtyFmt(p.stock_qty)} {p.unit}</Badge>
     : p.min_stock > 0 && p.stock_qty <= p.min_stock ? <Badge tone="amber">{qtyFmt(p.stock_qty)} {p.unit}</Badge>
     : <Badge tone="green">{qtyFmt(p.stock_qty)} {p.unit}</Badge>
@@ -188,15 +191,15 @@ export default function Stock() {
   return (
     <>
       <PageHeader
-        title="Estoque"
-        subtitle={list ? `${active.length} produto(s) ativo(s)` : undefined}
+        title={segment.delivery ? 'Cardápio' : 'Estoque'}
+        subtitle={list ? `${active.length} ${segment.delivery ? 'item(ns) disponível(is)' : 'produto(s) ativo(s)'}` : undefined}
         action={canEdit && (
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <Link to="/estoque/compras" className="contents"><Button variant="secondary"><Truck size={18} /> Compras</Button></Link>
             <Button variant="secondary" onClick={() => { setScanMode('find'); setScanning(true) }}><ScanLine size={18} /> Escanear</Button>
             <Button variant="secondary" onClick={() => setImporting(true)}><Upload size={18} /> Importar</Button>
             <Button variant="secondary" onClick={() => navigate('/estoque/etiquetas')} data-testid="stock-labels"><Tag size={18} /> Etiquetas</Button>
-            <Button onClick={() => setEditing({})}><Plus size={18} /> Produto</Button>
+            <Button onClick={() => setEditing({})} data-testid="stock-new"><Plus size={18} /> {segment.delivery ? 'Item do cardápio' : 'Produto'}</Button>
           </div>
         )}
       />

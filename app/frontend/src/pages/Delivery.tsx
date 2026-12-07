@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Bike, Check, ChefHat, CircleDollarSign, Clock, Leaf, Minus, Package, PackageCheck, Pencil, Plus, Printer, Receipt, Settings2,
@@ -56,7 +56,7 @@ const qtyFmt = (n: number) => Number(n).toLocaleString('pt-BR', { maximumFractio
 export const ING_UNITS: [string, string][] = [['kg', 'KG — quilo'], ['l', 'L — litro'], ['un', 'UN — unidade'], ['dz', 'DZ — dúzia'], ['pct', 'PCT — pacote'], ['cx', 'CX — caixa']]
 /** unidades que a pessoa pode digitar na receita/compra para um insumo, com o fator para a unidade do insumo */
 export const subUnits = (unit: string): [string, number][] => (unit === 'kg' ? [['g', 0.001], ['kg', 1]] : unit === 'l' ? [['ml', 0.001], ['l', 1]] : [[unit, 1]])
-const factorOf = (unit: string, sub: string) => subUnits(unit).find(([u]) => u === sub)?.[1] ?? 1
+export const factorOf = (unit: string, sub: string) => subUnits(unit).find(([u]) => u === sub)?.[1] ?? 1
 const ING_CATS = ['Hortifrúti', 'Carnes e frios', 'Laticínios', 'Mercearia', 'Pães e massas', 'Bebidas', 'Molhos e temperos', 'Embalagens', 'Descartáveis', 'Limpeza']
 
 // ---------------------------------------------------------------------------------------------
@@ -460,8 +460,8 @@ function SettingsModal({ settings, tenantId, onClose }: { settings: DeliverySett
 // ---------------------------------------------------------------------------------------------
 // insumos
 // ---------------------------------------------------------------------------------------------
-interface RecipeItem { id: string; product_id: string; ingredient_id: string; qty: number; display_qty: number | null; display_unit: string | null; position: number }
-function useRecipeItems() {
+export interface RecipeItem { id: string; product_id: string; ingredient_id: string; qty: number; display_qty: number | null; display_unit: string | null; position: number }
+export function useRecipeItems() {
   const { current } = useAuth()
   const [list, setList] = useState<RecipeItem[] | null>(null)
   const reload = useCallback(async () => {
@@ -528,7 +528,7 @@ export function Ingredients() {
   )
 }
 
-function IngredientModal({ ing, onClose, presetName }: { ing: Product | null; onClose: (changed?: boolean, created?: Product) => void; presetName?: string }) {
+export function IngredientModal({ ing, onClose, presetName }: { ing: Product | null; onClose: (changed?: boolean, created?: Product) => void; presetName?: string }) {
   const { current } = useAuth()
   const [name, setName] = useState(ing?.name ?? presetName ?? '')
   const [unit, setUnit] = useState(ing?.unit ?? 'kg')
@@ -679,12 +679,12 @@ export function MarketPurchase() {
 // ---------------------------------------------------------------------------------------------
 export function Recipes() {
   const { access } = useAuth()
+  const navigate = useNavigate()
   const canEdit = access('stock') === 'edit'
-  const { list: menu, reload } = useProducts('products')
-  const { list: ings, reload: reloadIngs } = useProducts('ingredients')
-  const { list: rec, reload: reloadRec } = useRecipeItems()
+  const { list: menu } = useProducts('products')
+  const { list: ings } = useProducts('ingredients')
+  const { list: rec } = useRecipeItems()
   const { settings } = useDeliverySettings()
-  const [editing, setEditing] = useState<Product | 'new' | null>(null)
   const [filter, setFilter] = useState<'all' | 'with' | 'without'>('all')
   const ingById = useMemo(() => new Map((ings ?? []).map((p) => [p.id, p])), [ings])
   const recOf = useMemo(() => { const m = new Map<string, RecipeItem[]>(); for (const r of rec ?? []) m.set(r.product_id, [...(m.get(r.product_id) ?? []), r]); return m }, [rec])
@@ -697,7 +697,7 @@ export function Recipes() {
     <>
       <BackToStock />
       <PageHeader title="Fichas técnicas" subtitle="Quanto de cada insumo vai no prato: custo real, lucro e preço certo para cada canal"
-        action={canEdit && <Button onClick={() => setEditing('new')} data-testid="rc-new"><Plus size={16} /> Nova ficha</Button>} />
+        action={canEdit && <Button onClick={() => navigate('/estoque/produtos/novo')} data-testid="rc-new"><Plus size={16} /> Novo item com ficha</Button>} />
       <div className="mb-3 flex gap-1.5">
         {([['all', 'Todos'], ['with', 'Com ficha'], ['without', 'Sem ficha']] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setFilter(k)} className={`rounded-full px-3 py-1 text-xs font-semibold ${filter === k ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>{l}</button>)}
       </div>
@@ -710,7 +710,7 @@ export function Recipes() {
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5" data-testid="rc-row">
                   <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><ChefHat size={17} /></span>
-                  <button type="button" className="min-w-0 flex-1 text-left" onClick={() => canEdit && setEditing(p)}>
+                  <button type="button" className="min-w-0 flex-1 text-left" onClick={() => navigate(`/estoque/produtos/${p.id}`)}>
                     <span className="block truncate font-medium">{p.name}</span>
                     <span className="block text-xs text-slate-500">{c === null ? 'sem ficha técnica' : `${recOf.get(p.id)!.length} insumo(s) · custo ${brl(c)}`}{p.category ? ` · ${p.category}` : ''}</span>
                   </button>
@@ -723,140 +723,7 @@ export function Recipes() {
         </Card>
       )}
       <p className="mt-2 text-xs text-slate-500">CMV = custo dos insumos ÷ preço de venda. Até 35% costuma ser saudável em delivery.</p>
-      {editing && <RecipeModal dish={editing === 'new' ? null : editing} items={editing === 'new' ? [] : recOf.get(editing.id) ?? []} ings={ings ?? []} settings={settings} categories={[...new Set(dishes.map((d) => d.category).filter(Boolean) as string[])]}
-        onNewIngredient={reloadIngs} onClose={(c) => { setEditing(null); if (c) { reload(); reloadRec() } }} />}
     </>
   )
 }
 
-interface RLine { key: string; ingredient_id: string; qty: string; unit: string }
-function RecipeModal({ dish, items, ings, settings, categories, onNewIngredient, onClose }: {
-  dish: Product | null; items: RecipeItem[]; ings: Product[]; settings: DeliverySettings; categories: string[]; onNewIngredient: () => Promise<void>; onClose: (changed?: boolean) => void
-}) {
-  const { current, segment } = useAuth()
-  const [name, setName] = useState(dish?.name ?? '')
-  const [category, setCategory] = useState(dish?.category ?? '')
-  const [yieldN, setYieldN] = useState(String(dish?.recipe_yield ?? 1).replace('.', ','))
-  const [lines, setLines] = useState<RLine[]>(() => items.length ? items.map((r) => {
-    const ing = ings.find((i) => i.id === r.ingredient_id)
-    return { key: rid(), ingredient_id: r.ingredient_id, qty: String(r.display_qty ?? r.qty).replace('.', ','), unit: r.display_unit ?? ing?.unit ?? '' }
-  }) : [{ key: rid(), ingredient_id: '', qty: '', unit: '' }])
-  const [margin, setMargin] = useState(String(dish?.pricing?.margin || settings.margin || 30))
-  const [price, setPrice] = useState(dish ? money(Number(dish.price)) : '')
-  const [chPrices, setChPrices] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(dish?.channel_prices ?? {}).map(([k, v]) => [k, money(Number(v))])))
-  const [newIng, setNewIng] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const byId = new Map(ings.map((i) => [i.id, i]))
-  const lineCost = (l: RLine) => { const i = byId.get(l.ingredient_id); return i ? num(l.qty) * factorOf(i.unit, l.unit || i.unit) * Number(i.cost) : 0 }
-  const batch = lines.reduce((t, l) => t + lineCost(l), 0)
-  const y = num(yieldN) > 0 ? num(yieldN) : 1
-  const cost = batch / y
-  const chans = settings.channels.filter((c) => c.active)
-  const counter = chans.filter((c) => !c.fee)
-  const apps = chans.filter((c) => c.fee > 0)
-  const sugBase = priceFor(cost, 0, settings.tax, num(margin))
-  const upd = (k: string, v: Partial<RLine>) => setLines((ls) => ls.map((x) => (x.key === k ? { ...x, ...v } : x)))
-  const profitAt = (p: number, fee: number) => p * (1 - (fee + settings.tax) / 100) - cost
-
-  async function save() {
-    if (!current) return
-    if (!name.trim()) return setError('Informe o nome do prato.')
-    const valid = lines.filter((l) => l.ingredient_id && num(l.qty) > 0)
-    setBusy(true); setError('')
-    const id = dish?.id ?? crypto.randomUUID()
-    const cp = Object.fromEntries(Object.entries(chPrices).filter(([, v]) => num(v) > 0).map(([k, v]) => [k, num(v)]))
-    const row = { name: name.trim(), category: category.trim() || null, price: num(price), channel_prices: cp, pricing: { margin: num(margin), tax: settings.tax, card: 0, other: 0 }, updated_at: new Date().toISOString() }
-    const { error } = dish ? await supabase.from('products').update(row).eq('id', dish.id) : await supabase.from('products').insert({ ...row, id, tenant_id: current.tenant.id, unit: 'un', kind: 'product', active: true })
-    if (error) { setBusy(false); return setError('Não foi possível salvar o prato.') }
-    const { error: re } = await supabase.rpc('save_recipe', { p_product: id, p_yield: y, p_items: valid.map((l) => { const i = byId.get(l.ingredient_id)!; const f = factorOf(i.unit, l.unit || i.unit); return { ingredient_id: l.ingredient_id, qty: Math.round(num(l.qty) * f * 10000) / 10000, display_qty: num(l.qty), display_unit: l.unit || i.unit } }) })
-    setBusy(false)
-    if (re) return setError(re.message.replace(/^.*?ERROR:\s*/, ''))
-    onClose(true)
-  }
-
-  return (
-    <Modal open title={dish ? `Ficha técnica · ${dish.name}` : 'Nova ficha técnica'} onClose={() => onClose()} wide>
-      <div className="flex flex-col gap-4" data-testid="rc-modal">
-        {error && <Alert>{error}</Alert>}
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
-          <Field label="Prato / item do cardápio"><Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Ex.: X-burguer artesanal" data-testid="rc-name" /></Field>
-          <Field label="Categoria"><Input list="rc-cats" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Lanches, Pizzas…" /><datalist id="rc-cats">{[...new Set([...(segment.productCategories ?? []), ...categories])].map((c) => <option key={c} value={c} />)}</datalist></Field>
-          <Field label="Rende (porções)"><Input inputMode="decimal" value={yieldN} onChange={(e) => setYieldN(e.target.value)} data-testid="rc-yield" /></Field>
-        </div>
-
-        <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200">
-          <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Leaf size={15} /> Insumos da receita{y > 1 ? ` (para ${qtyFmt(y)} porções)` : ''}</p>
-          <div className="flex flex-col gap-1.5" data-testid="rc-lines">
-            {lines.map((l) => {
-              const i = byId.get(l.ingredient_id)
-              return (
-                <div key={l.key} className="grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_5.5rem_auto] items-center gap-1.5" data-testid="rc-line">
-                  <Select value={l.ingredient_id} onChange={(e) => { if (e.target.value === '__new') { setNewIng(l.key); return } const n = byId.get(e.target.value); upd(l.key, { ingredient_id: e.target.value, unit: n ? subUnits(n.unit)[0][0] : '' }) }} className="min-w-0" data-testid="rc-ing">
-                    <option value="">Escolha o insumo</option>
-                    {ings.map((x) => <option key={x.id} value={x.id}>{x.name} · {brl(Number(x.cost))}/{x.unit}</option>)}
-                    <option value="__new">+ Cadastrar insumo novo</option>
-                  </Select>
-                  <Input inputMode="decimal" value={l.qty} onChange={(e) => upd(l.key, { qty: e.target.value })} placeholder="Qtd." className="text-right" data-testid="rc-qty" />
-                  {i && subUnits(i.unit).length > 1 ? <Select value={l.unit || i.unit} onChange={(e) => upd(l.key, { unit: e.target.value })} data-testid="rc-unit">{subUnits(i.unit).map(([u]) => <option key={u} value={u}>{u}</option>)}</Select> : <span className="text-center text-sm text-slate-500">{i?.unit ?? ''}</span>}
-                  <span className="text-right text-sm font-medium" data-testid="rc-line-cost">{brl(lineCost(l))}</span>
-                  <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="p-1 text-slate-400 hover:text-red-600" aria-label="Remover insumo"><Trash2 size={15} /></button>
-                </div>
-              )
-            })}
-          </div>
-          <Button variant="secondary" className="mt-2 px-3 py-1.5 text-sm" onClick={() => setLines((ls) => [...ls, { key: rid(), ingredient_id: '', qty: '', unit: '' }])} data-testid="rc-add"><Plus size={15} /> Adicionar insumo</Button>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <Stat label={y > 1 ? 'Custo da receita' : 'Custo do prato'} value={brl(batch)} />
-            {y > 1 && <Stat label="Custo por porção" value={brl(cost)} testid="rc-cost" />}
-            {y <= 1 && <Stat label="Custo por porção" value={brl(cost)} testid="rc-cost" />}
-            <Stat label="CMV no preço de balcão" value={num(price) > 0 ? pct((cost / num(price)) * 100) : '—'} tone={num(price) > 0 && cost / num(price) > 0.45 ? 'text-red-600' : 'text-emerald-700'} />
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-gradient-to-br from-violet-50 to-fuchsia-50 p-3 ring-1 ring-violet-200">
-          <div className="mb-2 flex flex-wrap items-end gap-3">
-            <p className="flex-1 text-sm font-semibold text-violet-900">Preço por canal</p>
-            <div className="w-36"><Field label="Lucro desejado (%)"><Input inputMode="decimal" value={margin} onChange={(e) => setMargin(e.target.value)} data-testid="rc-margin" /></Field></div>
-          </div>
-          <p className="mb-2 text-xs text-violet-800">O preço sugerido cobre o custo, {settings.tax ? `os impostos (${pct(settings.tax)}), ` : ''}a comissão de cada app e ainda deixa o lucro desejado.</p>
-          <div className="overflow-x-auto rounded-xl bg-white ring-1 ring-violet-200">
-            <table className="w-full text-sm" data-testid="rc-prices">
-              <thead className="bg-violet-50 text-left text-xs text-violet-700"><tr><th className="px-3 py-2 font-medium">Canal</th><th className="px-3 py-2 text-right font-medium">Sugerido</th><th className="px-3 py-2 font-medium">Seu preço</th><th className="px-3 py-2 text-right font-medium">Lucro real</th></tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                <tr data-testid="rc-price-base">
-                  <td className="px-3 py-1.5 font-medium">{counter.map((c) => c.name).join(', ') || 'Balcão'}<span className="block text-[11px] font-normal text-slate-500">sem comissão · preço do cardápio</span></td>
-                  <td className="px-3 py-1.5 text-right"><button type="button" className="font-semibold text-violet-700 hover:underline" onClick={() => setPrice(money(sugBase))} data-testid="rc-use-base">{brl(sugBase)}</button></td>
-                  <td className="px-3 py-1.5"><Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={money(sugBase)} className="h-8 w-24 py-1 text-right" data-testid="rc-price" /></td>
-                  <td className="px-3 py-1.5 text-right"><ProfitCell v={profitAt(num(price), 0)} p={num(price)} /></td>
-                </tr>
-                {apps.map((c) => {
-                  const sg = priceFor(cost, c.fee, settings.tax, num(margin)), mine = num(chPrices[c.id] ?? '') || num(price)
-                  return (
-                    <tr key={c.id} data-testid="rc-price-app">
-                      <td className="px-3 py-1.5 font-medium">{c.name}<span className="block text-[11px] font-normal text-slate-500">comissão {pct(c.fee)}</span></td>
-                      <td className="px-3 py-1.5 text-right"><button type="button" className="font-semibold text-violet-700 hover:underline" onClick={() => setChPrices((m) => ({ ...m, [c.id]: money(sg) }))} data-testid={`rc-use-${c.id}`}>{brl(sg)}</button></td>
-                      <td className="px-3 py-1.5"><Input inputMode="decimal" value={chPrices[c.id] ?? ''} onChange={(e) => setChPrices((m) => ({ ...m, [c.id]: e.target.value }))} placeholder={price || '0,00'} className="h-8 w-24 py-1 text-right" data-testid={`rc-ch-${c.id}`} /></td>
-                      <td className="px-3 py-1.5 text-right"><ProfitCell v={profitAt(mine, c.fee)} p={mine} /></td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-          {apps.length > 0 && <button type="button" className="mt-2 text-xs font-semibold text-violet-700 hover:underline" onClick={() => { setPrice(money(sugBase)); setChPrices(Object.fromEntries(apps.map((c) => [c.id, money(priceFor(cost, c.fee, settings.tax, num(margin)))]))) }} data-testid="rc-use-all">Usar os preços sugeridos em todos os canais</button>}
-        </div>
-        <Button onClick={save} loading={busy} data-testid="rc-save"><Check size={16} /> Salvar ficha técnica</Button>
-      </div>
-      {newIng && <IngredientModal ing={null} onClose={async (c, created) => { const k = newIng; setNewIng(null); if (c && created) { await onNewIngredient(); upd(k, { ingredient_id: created.id, unit: subUnits(created.unit)[0][0] }) } }} />}
-    </Modal>
-  )
-}
-
-function Stat({ label, value, tone, testid }: { label: string; value: string; tone?: string; testid?: string }) {
-  return <div className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200"><p className="text-[11px] text-slate-500">{label}</p><p className={`text-lg font-bold ${tone ?? 'text-slate-900'}`} data-testid={testid}>{value}</p></div>
-}
-function ProfitCell({ v, p }: { v: number; p: number }): ReactNode {
-  if (!p) return <span className="text-slate-400">—</span>
-  return <span className={`font-semibold ${v >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>{brl(v)} <span className="text-[11px] font-normal">({pct((v / p) * 100)})</span></span>
-}
