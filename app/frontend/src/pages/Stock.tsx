@@ -15,6 +15,7 @@ export interface Product {
   attributes: Record<string, string>; description: string | null; active: boolean
   parent_id?: string | null; variant_label?: string | null; variant_size?: string | null; pack_qty?: number | null; name_custom?: boolean
   supplier_id?: string | null; location?: string | null; expires_at?: string | null; favorite?: boolean
+  pricing?: { margin: number; tax: number; card: number; other: number } | null
 }
 /** Unidades de caixa/pacote: aceitam "unidades na caixa fechada". */
 export const PACK_UNITS = ['cx', 'pct', 'fardo', 'kit', 'dz']
