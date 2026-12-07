@@ -67,6 +67,11 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
   const [attrs, setAttrs] = useState<Record<string, string>>(src?.attributes ?? {})
   const [image, setImage] = useState<string | null>(src?.image ?? null)
   const [boxIn, setBoxIn] = useState('')
+  const [boxTotal, setBoxTotal] = useState('')
+  const [boxFin, setBoxFin] = useState(access('finance') === 'edit')
+  const [boxPaid, setBoxPaid] = useState(false)
+  const [boxText, setBoxText] = useState('')
+  const [splitOpen, setSplitOpen] = useState(false)
   const [varText, setVarText] = useState('')
   const [error, setError] = useState('')
   const [info, setInfo] = useState(duplicate ? 'Cópia do produto: confira o nome e salve. Código de barras e estoque não são copiados.' : '')
@@ -104,8 +109,31 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
   const brands = useMemo(() => [...new Set(list.map((p) => p.brand?.trim()).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'pt-BR')), [list])
   const isPack = PACK_UNITS.includes(f.unit)
   const boxPieces = vars.reduce((t, v) => t + num(v.pack), 0)
-  const profit = num(f.price) - num(f.cost)
-  const margin = num(f.price) > 0 ? (profit / num(f.price)) * 100 : 0
+  // caixa fechada com variações: custo e preço da caixa = soma das peças (quando ficam vazios);
+  // e a caixa com valor dá o valor de cada peça (valor ÷ peças) quando a peça fica vazia
+  const packVars = isPack && vars.length > 0
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  // peça sem valor próprio: (valor da caixa − peças que já têm valor) ÷ peças restantes
+  const share = (total: string, key: 'cost' | 'price') => {
+    const fixed = vars.reduce((t, v) => t + (v[key].trim() ? num(v.pack) * num(v[key]) : 0), 0)
+    const rest = vars.reduce((t, v) => t + (v[key].trim() ? 0 : num(v.pack)), 0)
+    return total.trim() && rest > 0 ? Math.max(0, num(total) - fixed) / rest : 0
+  }
+  const pieceCost = (v: VarRow) => (v.cost.trim() ? num(v.cost) : packVars ? share(f.cost, 'cost') : num(f.cost))
+  const piecePrice = (v: VarRow) => (v.price.trim() ? num(v.price) : packVars ? share(f.price, 'price') : num(f.price))
+  const autoCost = packVars ? r2(vars.reduce((t, v) => t + num(v.pack) * (v.cost.trim() ? num(v.cost) : 0), 0)) : 0
+  const autoPrice = packVars ? r2(vars.reduce((t, v) => t + num(v.pack) * (v.price.trim() ? num(v.price) : 0), 0)) : 0
+  const boxCost = packVars ? (f.cost.trim() ? num(f.cost) : autoCost) : num(f.cost)
+  const boxPrice = packVars ? (f.price.trim() ? num(f.price) : autoPrice) : num(f.price)
+  const profit = boxPrice - boxCost
+  const margin = boxPrice > 0 ? (profit / boxPrice) * 100 : 0
+  const money = (n: number) => (n ? r2(n).toFixed(2).replace('.', ',') : '')
+  function splitEven() {
+    const total = Math.floor(num(boxTotal)), n = vars.length
+    if (!total || !n) return
+    const base = Math.floor(total / n), rest = total % n
+    setVars((vs) => vs.map((v, i) => ({ ...v, pack: String(base + (i < rest ? 1 : 0)) })))
+  }
   const stockNow = vars.length ? vars.reduce((t, v) => t + (v.stock.trim() !== '' ? num(v.stock) : v.current ?? 0), 0) : product ? Number(product.stock_qty) : num(f.initial)
   const named = !!f.name.trim()
   const autoName = (v: VarRow) => `${(f.name || 'Produto').trim()} - ${v.label.trim()}${v.size.trim() ? ` ${v.size.trim()}` : ''}`
@@ -158,7 +186,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
     setBusy(true); setError('')
     const p = {
       name: f.name.trim(), barcode: f.barcode.trim() || null, sku: f.sku.trim() || null, category: f.category.trim() || null, brand: f.brand.trim() || null,
-      unit: f.unit.trim() || 'un', cost: num(f.cost), price: num(f.price), min_stock: num(f.min_stock), image, attributes: attrs,
+      unit: f.unit.trim() || 'un', cost: r2(boxCost), price: r2(boxPrice), min_stock: num(f.min_stock), image, attributes: attrs,
       pack_qty: isPack && !vars.length && num(f.pack) > 0 ? num(f.pack) : null,
       supplier_id: f.supplier || null, location: f.location.trim() || null, expires_at: f.expires || null, favorite: f.favorite,
       description: f.description.trim() || null, active: f.active, updated_at: new Date().toISOString(),
@@ -175,14 +203,14 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
         p_parent: pid,
         p_variants: vars.map((v) => ({
           id: v.id ?? null, label: v.label.trim(), size: v.size.trim() || null, name: v.custom && v.name.trim() ? v.name.trim() : null,
-          price: v.price.trim() ? num(v.price) : num(f.price), cost: v.cost.trim() ? num(v.cost) : num(f.cost),
+          price: r2(piecePrice(v)), cost: r2(pieceCost(v)),
           barcode: v.barcode.trim() || null, min_stock: num(v.min), pack_qty: isPack ? num(v.pack) : 0,
           stock: v.id ? (v.stock.trim() !== '' && Math.abs(num(v.stock) - (v.current ?? 0)) > 0.0005 ? num(v.stock) : null) : num(v.stock), active: true,
         })),
       })
       if (ve) { setBusy(false); setTab('variacoes'); return setError(ve.message.replace(/^.*?ERROR:\s*/, '')) }
       if (isPack && num(boxIn) > 0) {
-        const { error: be } = await supabase.rpc('receive_pack', { p_parent: pid, p_boxes: Math.floor(num(boxIn)) })
+        const { error: be } = await supabase.rpc('receive_pack', { p_parent: pid, p_boxes: Math.floor(num(boxIn)), p_finance: boxFin, p_paid: boxFin && boxPaid })
         if (be) { setBusy(false); return setError(be.message.replace(/^.*?ERROR:\s*/, '')) }
       }
     }
@@ -267,10 +295,10 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
             </button>
 
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <SumCard icon={BadgeDollarSign} tone="from-emerald-500 to-emerald-700" label="Preço de venda" value={brl(num(f.price))} onEdit={() => goTab('preco')} testid="sum-price" />
+              <SumCard icon={BadgeDollarSign} tone="from-emerald-500 to-emerald-700" label={packVars ? 'Preço da caixa' : 'Preço de venda'} value={brl(boxPrice)} onEdit={() => goTab('preco')} testid="sum-price" />
               <SumCard icon={Boxes} tone="from-sky-500 to-sky-700" label="Estoque" value={`${qtyFmt(stockNow)} ${vars.length && isPack ? 'un' : f.unit.toUpperCase()}`} onEdit={() => goTab(vars.length ? 'variacoes' : 'preco')} testid="sum-stock"
                 warn={!vars.length && num(f.min_stock) > 0 && stockNow <= num(f.min_stock)} />
-              <SumCard icon={Calculator} tone={profit >= 0 ? 'from-violet-500 to-violet-700' : 'from-red-500 to-red-700'} label="Lucro por un." value={`${brl(profit)}`} sub={num(f.price) > 0 ? `${margin.toFixed(1).replace('.', ',')}% de margem` : undefined} onEdit={() => goTab('preco')} />
+              <SumCard icon={Calculator} tone={profit >= 0 ? 'from-violet-500 to-violet-700' : 'from-red-500 to-red-700'} label={packVars ? 'Lucro da caixa' : 'Lucro por un.'} value={`${brl(profit)}`} sub={boxPrice > 0 ? `${margin.toFixed(1).replace('.', ',')}% de margem` : undefined} onEdit={() => goTab('preco')} />
               <SumCard icon={Layers} tone="from-amber-500 to-amber-700" label="Variações" value={vars.length ? String(vars.length) : 'Nenhuma'} sub={isPack && boxPieces ? `caixa com ${qtyFmt(boxPieces)}` : undefined} onEdit={() => goTab('variacoes')} />
             </div>
           </div>
@@ -312,6 +340,75 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
                 </div>
               </Section>
 
+              {isPack && (
+                <Section icon={PackageOpen} title={`Caixa fechada${packVars ? ` · ${qtyFmt(boxPieces)} peças` : ''}`} testid="box-section">
+                  {!vars.length && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <Label text={`Unidades na ${f.unit === 'pct' ? 'embalagem' : f.unit === 'fardo' ? 'fardo' : f.unit === 'dz' ? 'dúzia' : 'caixa'} fechada`} help="Quantas unidades vêm dentro. O estoque e a venda continuam contados por caixa." />
+                        <Input inputMode="decimal" value={f.pack} placeholder={f.unit === 'dz' ? '12' : 'Ex.: 12'} onChange={(e) => setF({ ...f, pack: e.target.value })} data-testid="product-pack" />
+                      </div>
+                      <p className="self-end pb-2 text-xs text-slate-600" data-testid="pack-unit-info">{num(f.pack) > 0 ? <>1 {f.unit} = {qtyFmt(num(f.pack))} un{num(f.price) > 0 ? <> · sai a <b>{brl(num(f.price) / num(f.pack))}</b> a unidade</> : null}{num(f.cost) > 0 ? <> · custo de <b>{brl(num(f.cost) / num(f.pack))}</b> a unidade</> : null}</> : 'Informe quantas unidades vêm na caixa.'}</p>
+                    </div>
+                  )}
+                  {!vars.length && !splitOpen ? (
+                    <button type="button" onClick={() => setSplitOpen(true)} className="inline-flex items-center gap-1.5 self-start rounded-lg bg-violet-50 px-3 py-2 text-sm font-semibold text-violet-700 ring-1 ring-violet-200 hover:bg-violet-100" data-testid="box-split-open">
+                      <Layers size={15} /> A caixa tem variações (cores, tamanhos)? Dividir a caixa
+                    </button>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Input value={boxText} onChange={(e) => setBoxText(e.target.value)} placeholder="Variações da caixa, separadas por vírgula: Azul, Preta, Branca" data-testid="box-var-text"
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addVars(boxText.split(',')); setBoxText('') } }} />
+                      <Button type="button" variant="secondary" onClick={() => { addVars(boxText.split(',')); setBoxText('') }} data-testid="box-var-add"><Plus size={16} /> Adicionar</Button>
+                    </div>
+                  )}
+                  {packVars && (
+                    <>
+                      <div className="flex flex-wrap items-end gap-2">
+                        <div className="w-52"><Label text="Total de peças na caixa" help="Digite o total e toque em Dividir igualmente, ou informe peça por peça abaixo." /><Input inputMode="numeric" value={boxTotal} placeholder={boxPieces ? String(boxPieces) : 'Ex.: 12'} onChange={(e) => setBoxTotal(e.target.value.replace(/\D/g, ''))} data-testid="box-total" /></div>
+                        <Button type="button" variant="secondary" onClick={splitEven} disabled={!num(boxTotal)} data-testid="box-split-even"><Layers size={15} /> Dividir igualmente</Button>
+                      </div>
+                      <div className="overflow-hidden rounded-xl ring-1 ring-slate-200">
+                        <table className="w-full text-sm" data-testid="box-table">
+                          <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-2 font-medium">Variação</th><th className="px-3 py-2 font-medium">Na caixa</th><th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Custo da peça</th><th className="px-3 py-2 text-right font-medium">Preço da peça</th></tr></thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {vars.map((v) => (
+                              <tr key={v.key}>
+                                <td className="px-3 py-1.5 font-medium">{v.label || '—'}{v.size ? <span className="ml-1 text-slate-500">{v.size}</span> : null}</td>
+                                <td className="px-3 py-1.5"><Input inputMode="decimal" value={v.pack} placeholder="0" onChange={(e) => updVar(v.key, { pack: e.target.value })} className="w-20" aria-label={`Peças de ${v.label} na caixa`} data-testid="box-qty" /></td>
+                                <td className="hidden px-3 py-1.5 text-right text-slate-600 sm:table-cell">{brl(pieceCost(v))}{!v.cost.trim() && f.cost.trim() ? <span className="block text-[10px] text-slate-400">resto da caixa ÷ peças</span> : null}</td>
+                                <td className="px-3 py-1.5 text-right text-slate-600">{brl(piecePrice(v))}{!v.price.trim() && f.price.trim() ? <span className="block text-[10px] text-slate-400">resto da caixa ÷ peças</span> : null}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      {num(boxTotal) > 0 && num(boxTotal) !== boxPieces && (
+                        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="box-mismatch">{boxPieces < num(boxTotal) ? `Faltam ${qtyFmt(num(boxTotal) - boxPieces)} peças para fechar a caixa de ${qtyFmt(num(boxTotal))}.` : `Passou ${qtyFmt(boxPieces - num(boxTotal))} peças do total de ${qtyFmt(num(boxTotal))}.`}</p>
+                      )}
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200"><p className="text-xs text-slate-500">Custo da caixa</p><p className="text-lg font-bold" data-testid="box-cost">{brl(boxCost)}</p><p className="text-[11px] text-slate-500">{f.cost.trim() ? 'informado em Preço e estoque' : 'soma do custo das peças'}</p></div>
+                        <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200"><p className="text-xs text-slate-500">Preço da caixa</p><p className="text-lg font-bold" data-testid="box-price">{brl(boxPrice)}</p><p className="text-[11px] text-slate-500">{f.price.trim() ? 'informado em Preço e estoque' : 'soma do preço das peças'}</p></div>
+                        <div className="col-span-2 rounded-xl bg-emerald-50 p-3 ring-1 ring-emerald-200 sm:col-span-1"><p className="text-xs text-emerald-700">Lucro da caixa</p><p className="text-lg font-bold text-emerald-700">{brl(profit)}</p><p className="text-[11px] text-emerald-700">{boxPrice > 0 ? `${margin.toFixed(1).replace('.', ',')}% de margem` : '—'}</p></div>
+                      </div>
+                      <div className="rounded-xl bg-amber-50 p-3 ring-1 ring-amber-200" data-testid="pack-box">
+                        <div className="flex flex-wrap items-end gap-3">
+                          <div className="w-44"><Label text="Dar entrada de caixas" help="Cada caixa soma no estoque de cada variação a quantidade 'Na caixa'." /><Input inputMode="numeric" value={boxIn} placeholder="0" onChange={(e) => setBoxIn(e.target.value.replace(/\D/g, ''))} data-testid="box-in" /></div>
+                          <p className="pb-2 text-xs text-amber-900">{num(boxIn) > 0 && boxPieces > 0 ? <>Ao salvar entram {qtyFmt(num(boxIn) * boxPieces)} peças: {vars.filter((v) => num(v.pack) > 0).map((v) => `${qtyFmt(num(boxIn) * num(v.pack))} ${v.label}${v.size ? ` ${v.size}` : ''}`).join(', ')}.</> : 'Informe quantas caixas chegaram.'}</p>
+                        </div>
+                        {num(boxIn) > 0 && access('finance') === 'edit' && (
+                          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                            <label className="flex items-center gap-2"><input type="checkbox" checked={boxFin} onChange={(e) => setBoxFin(e.target.checked)} data-testid="box-finance" /> Lançar <b>{brl(r2(boxCost * Math.floor(num(boxIn))))}</b> em Contas a pagar</label>
+                            {boxFin && <label className="flex items-center gap-2"><input type="checkbox" checked={boxPaid} onChange={(e) => setBoxPaid(e.target.checked)} data-testid="box-paid" /> Já está pago</label>}
+                          </div>
+                        )}
+                      </div>
+                      <button type="button" onClick={() => goTab('variacoes')} className="self-start text-sm font-medium text-violet-700 hover:underline">Editar tamanho, preço, código e estoque de cada variação →</button>
+                    </>
+                  )}
+                </Section>
+              )}
+
               <Section icon={SlidersHorizontal} title="Organização" tour="organize">
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Field label="Categoria (grupo)">
@@ -346,7 +443,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
                 </div>
               </Section>
 
-              {(segment.productFields?.length ?? 0) > 0 && (
+              {!isPack && (segment.productFields?.length ?? 0) > 0 && (
                 <Section icon={ListPlus} title={`Detalhes (${segment.label.toLowerCase()})`}>
                   <DynamicFields fields={segment.productFields!} value={attrs} onChange={setAttrs} />
                 </Section>
@@ -369,8 +466,8 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
                 <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
                   <div className="flex flex-col gap-3">
                     <div>
-                      <Label text="Custo (R$)" help="Quanto você pagou por unidade (último preço de compra). Entradas com custo atualizam este valor." />
-                      <Input inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} placeholder="0,00" aria-label="Custo (R$)" data-testid="product-cost" />
+                      <Label text={isPack ? 'Custo da caixa (R$)' : 'Custo (R$)'} help={packVars ? 'Pode deixar vazio: o sistema soma o custo das peças da caixa. Se preencher, o custo de cada peça sem custo vira caixa ÷ peças.' : 'Quanto você pagou por unidade (último preço de compra). Entradas com custo atualizam este valor.'} />
+                      <Input inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} placeholder={packVars && autoCost ? `${money(autoCost)} (soma das peças)` : '0,00'} aria-label="Custo (R$)" data-testid="product-cost" />
                     </div>
                     <button type="button" onClick={() => setHelper(true)} className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-sm font-semibold text-white shadow hover:opacity-95" data-testid="price-helper">
                       <Calculator size={16} /> Ajude a definir o preço de venda
@@ -378,8 +475,8 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
                   </div>
                   <div className="grid gap-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200 sm:grid-cols-2">
                     <div>
-                      <div className="flex items-center justify-between"><Label text="Preço de venda (R$)" /><span className="rounded-full bg-emerald-100 px-2 text-[10px] font-semibold text-emerald-700">Principal</span></div>
-                      <Input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder="0,00" className="text-right text-lg font-semibold" aria-label="Preço de venda (R$)" data-testid="product-price" />
+                      <div className="flex items-center justify-between"><Label text={isPack ? 'Preço da caixa (R$)' : 'Preço de venda (R$)'} help={packVars ? 'Pode deixar vazio: vira a soma do preço das peças. Se preencher, cada peça sem preço sai por caixa ÷ peças.' : undefined} /><span className="rounded-full bg-emerald-100 px-2 text-[10px] font-semibold text-emerald-700">Principal</span></div>
+                      <Input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={packVars && autoPrice ? `${money(autoPrice)} (soma)` : '0,00'} className="text-right text-lg font-semibold" aria-label="Preço de venda (R$)" data-testid="product-price" />
                     </div>
                     <div className="rounded-xl bg-white p-3 ring-1 ring-slate-200">
                       <p className="text-xs text-slate-500">Lucro</p>
@@ -412,12 +509,6 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
                   <div><p className="text-xs font-medium">Estoque {product ? 'atual' : 'ao salvar'}</p><p className="text-2xl font-bold">{qtyFmt(stockNow)} <span className="text-sm font-semibold">{(vars.length && isPack ? 'un' : f.unit).toUpperCase()}</span></p>
                     <p className="text-xs">{stockNow <= 0 ? 'Sem saldo para venda.' : num(f.min_stock) > 0 && stockNow <= num(f.min_stock) ? 'Abaixo do mínimo: hora de repor.' : 'Saldo disponível para venda.'}</p></div>
                 </div>
-                {isPack && !vars.length && (
-                  <div className="grid grid-cols-2 gap-3 rounded-xl bg-amber-50 p-3" data-testid="pack-box">
-                    <Field label={`Unidades na ${f.unit === 'pct' ? 'embalagem' : f.unit === 'fardo' ? 'fardo' : f.unit === 'dz' ? 'dúzia' : 'caixa'} fechada`}><Input inputMode="decimal" value={f.pack} placeholder={f.unit === 'dz' ? '12' : 'Ex.: 12'} onChange={(e) => setF({ ...f, pack: e.target.value })} data-testid="product-pack" /></Field>
-                    <p className="self-end pb-2 text-xs text-amber-900">{num(f.pack) > 0 ? <>1 {f.unit} = {qtyFmt(num(f.pack))} un{num(f.price) > 0 ? <> · sai a <b>{brl(num(f.price) / num(f.pack))}</b> a unidade</> : null}</> : `O estoque e a venda continuam contados em ${f.unit}.`}</p>
-                  </div>
-                )}
               </Section>
               <div className="flex justify-between">
                 <Button type="button" variant="secondary" onClick={() => goTab('dados')}>← Dados do produto</Button>
@@ -459,8 +550,8 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
                           <button type="button" onClick={() => setVars((vs) => vs.filter((x) => x.key !== v.key))} className="mb-1 rounded p-2 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Remover ${v.label}`}><X size={16} /></button>
                         </div>
                         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-                          <Field label="Preço (R$)"><Input inputMode="decimal" value={v.price} placeholder={f.price || '0'} onChange={(e) => updVar(v.key, { price: e.target.value })} aria-label={`Preço ${v.label}`} data-testid="variant-price" /></Field>
-                          <Field label="Custo (R$)"><Input inputMode="decimal" value={v.cost} placeholder={f.cost || '0'} onChange={(e) => updVar(v.key, { cost: e.target.value })} aria-label={`Custo ${v.label}`} /></Field>
+                          <Field label="Preço (R$)"><Input inputMode="decimal" value={v.price} placeholder={packVars ? money(piecePrice(v)) || '0' : f.price || '0'} onChange={(e) => updVar(v.key, { price: e.target.value })} aria-label={`Preço ${v.label}`} data-testid="variant-price" /></Field>
+                          <Field label="Custo (R$)"><Input inputMode="decimal" value={v.cost} placeholder={packVars ? money(pieceCost(v)) || '0' : f.cost || '0'} onChange={(e) => updVar(v.key, { cost: e.target.value })} aria-label={`Custo ${v.label}`} /></Field>
                           <div className="col-span-2 sm:col-span-1"><Field label="Código de barras"><div className="flex gap-1"><Input value={v.barcode} onChange={(e) => updVar(v.key, { barcode: e.target.value })} className="min-w-0 font-mono" inputMode="numeric" aria-label={`Código de barras ${v.label}`} data-testid="variant-barcode" />{!v.barcode.trim() && <Button type="button" variant="secondary" className="shrink-0 px-2.5 text-emerald-700" onClick={async () => { const c = await newCode(); if (c) updVar(v.key, { barcode: c }) }} aria-label={`Gerar código ${v.label}`} data-testid="variant-gen-code"><Wand2 size={15} /></Button>}</div></Field></div>
                           <Field label={v.id ? `Estoque (${isPack ? 'un' : f.unit})` : `Qtd. inicial (${isPack ? 'un' : f.unit})`}><Input inputMode="decimal" value={v.stock} placeholder="0" onChange={(e) => updVar(v.key, { stock: e.target.value })} aria-label={`Estoque ${v.label}`} data-testid="variant-stock" /></Field>
                           <Field label="Alerta abaixo de"><Input inputMode="decimal" value={v.min} placeholder="0" onChange={(e) => updVar(v.key, { min: e.target.value })} aria-label={`Estoque mínimo ${v.label}`} data-testid="variant-min" /></Field>
@@ -482,12 +573,6 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
                   </div>
                 )}
               </Section>
-              {isPack && vars.length > 0 && (
-                <div className="grid grid-cols-2 gap-3 rounded-xl bg-amber-50 p-3" data-testid="pack-box">
-                  <Field label="Dar entrada de caixas fechadas"><Input inputMode="numeric" value={boxIn} placeholder="0" onChange={(e) => setBoxIn(e.target.value.replace(/\D/g, ''))} data-testid="box-in" /></Field>
-                  <p className="self-end pb-2 text-xs text-amber-900">{num(boxIn) > 0 && boxPieces > 0 ? <>Ao salvar entram {qtyFmt(num(boxIn) * boxPieces)} peças: {vars.filter((v) => num(v.pack) > 0).map((v) => `${qtyFmt(num(boxIn) * num(v.pack))} ${v.label}${v.size ? ` ${v.size}` : ''}`).join(', ')}.</> : 'Cada caixa soma no estoque de cada variação a quantidade "Na caixa".'}</p>
-                </div>
-              )}
               <div className="flex justify-start"><Button type="button" variant="secondary" onClick={() => goTab('preco')}>← Preço e estoque</Button></div>
             </div>
           )}

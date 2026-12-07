@@ -1174,6 +1174,9 @@
   .gap-x-4 {
     column-gap: calc(var(--spacing) * 4);
   }
+  .gap-x-5 {
+    column-gap: calc(var(--spacing) * 5);
+  }
   .gap-y-1 {
     row-gap: var(--spacing);
   }
@@ -2673,6 +2676,9 @@
     }
     .sm\:inline-flex {
       display: inline-flex;
+    }
+    .sm\:table-cell {
+      display: table-cell;
     }
     .sm\:aspect-video {
       aspect-ratio: var(--aspect-video);
