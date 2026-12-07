@@ -13,9 +13,16 @@ export interface LabelTemplate {
   tag?: boolean                       // tag de roupa (vertical, com picote/furo em cima)
   logo?: boolean                      // tag com logotipo
   cut?: boolean                       // folha comum: linhas para recortar
+  gondola?: boolean                   // etiqueta de gôndola/prateleira: preço bem grande
 }
 const A4 = { pageW: 210, pageH: 297 }
 const LETTER = { pageW: 215.9, pageH: 279.4 }
+/** Folha com as etiquetas centralizadas (margens calculadas). */
+const sheet = (page: { pageW: number; pageH: number }, cols: number, rows: number, w: number, h: number, gapX = 0, gapY = 0) => ({
+  kind: 'sheet' as const, ...page, cols, rows, w, h, gapX, gapY,
+  left: Math.round(((page.pageW - cols * w - (cols - 1) * gapX) / 2) * 100) / 100,
+  top: Math.round(((page.pageH - rows * h - (rows - 1) * gapY) / 2) * 100) / 100,
+})
 
 export const LABEL_TEMPLATES: LabelTemplate[] = [
   // Rolo térmico (Zebra, Elgin, Argox, Tanca…)
@@ -30,6 +37,14 @@ export const LABEL_TEMPLATES: LabelTemplate[] = [
   { id: 'r-50x30-1', group: 'Rolo térmico', name: 'Etiqueta 50 × 30 mm, 1 coluna (gôndola/arara)', kind: 'roll', cols: 1, w: 50, h: 30, gapX: 0, gapY: 0, top: 0, left: 1 },
   { id: 'r-60x40-1', group: 'Rolo térmico', name: 'Etiqueta 60 × 40 mm, 1 coluna', kind: 'roll', cols: 1, w: 60, h: 40, gapX: 0, gapY: 0, top: 0, left: 1 },
   { id: 'r-100x50-1', group: 'Rolo térmico', name: 'Etiqueta 100 × 50 mm, 1 coluna', kind: 'roll', cols: 1, w: 100, h: 50, gapX: 0, gapY: 0, top: 0, left: 1 },
+  { id: 'r-34x23-3', group: 'Rolo térmico', name: 'Etiqueta 34 × 23 mm, 3 colunas', kind: 'roll', cols: 3, w: 34, h: 23, gapX: 2.5, gapY: 0, top: 0, left: 1 },
+  { id: 'r-25x15-4', group: 'Rolo térmico', name: 'Etiqueta 25 × 15 mm, 4 colunas (mini)', kind: 'roll', cols: 4, w: 25, h: 15, gapX: 2, gapY: 0, top: 0, left: 1 },
+  { id: 'r-40x40-1', group: 'Rolo térmico', name: 'Etiqueta 40 × 40 mm, 1 coluna', kind: 'roll', cols: 1, w: 40, h: 40, gapX: 0, gapY: 0, top: 0, left: 1 },
+  { id: 'r-60x30-1', group: 'Rolo térmico', name: 'Etiqueta 60 × 30 mm, 1 coluna', kind: 'roll', cols: 1, w: 60, h: 30, gapX: 0, gapY: 0, top: 0, left: 1 },
+  { id: 'r-35x50-2-tag', group: 'Rolo térmico', name: 'Tag 35 × 50 mm, 2 colunas', kind: 'roll', cols: 2, w: 35, h: 50, gapX: 2, gapY: 0, top: 0, left: 1, tag: true },
+  { id: 'r-50x80-1-tag', group: 'Rolo térmico', name: 'Tag 50 × 80 mm, 1 coluna (roupa grande, calçado)', kind: 'roll', cols: 1, w: 50, h: 80, gapX: 0, gapY: 0, top: 0, left: 1, tag: true, logo: true },
+  { id: 'r-100x30-gondola', group: 'Rolo térmico', name: 'Gôndola 100 × 30 mm, 1 coluna (preço grande)', kind: 'roll', cols: 1, w: 100, h: 30, gapX: 0, gapY: 0, top: 0, left: 1, gondola: true },
+  { id: 'r-cupom-58', group: 'Rolo térmico', name: 'Impressora de cupom 58 mm (etiqueta 48 × 30 mm)', kind: 'roll', cols: 1, w: 48, h: 30, gapX: 0, gapY: 0, top: 0, left: 5 },
   { id: 'r-cupom-80', group: 'Rolo térmico', name: 'Impressora de cupom 80 mm (etiqueta 72 × 40 mm)', kind: 'roll', cols: 1, w: 72, h: 40, gapX: 0, gapY: 0, top: 0, left: 4 },
   // Folha A4 Pimaco
   { id: 'p-a4263', group: 'Folha A4 (Pimaco)', name: 'Pimaco A4263 (14 por folha · 99 × 38,1 mm)', kind: 'sheet', ...A4, cols: 2, rows: 7, w: 99, h: 38.1, gapX: 2.7, gapY: 0, top: 15.15, left: 4.65 },
@@ -39,12 +54,26 @@ export const LABEL_TEMPLATES: LabelTemplate[] = [
   { id: 'p-a4251', group: 'Folha A4 (Pimaco)', name: 'Pimaco A4251 (65 por folha · 38,2 × 21,2 mm)', kind: 'sheet', ...A4, cols: 5, rows: 13, w: 38.2, h: 21.2, gapX: 2.4, gapY: 0, top: 10.7, left: 4.7 },
   { id: 'p-a4248', group: 'Folha A4 (Pimaco)', name: 'Pimaco A4248 (96 por folha · 31 × 17 mm)', kind: 'sheet', ...A4, cols: 6, rows: 16, w: 31, h: 17, gapX: 2, gapY: 0, top: 12.5, left: 7 },
   { id: 'p-a4249', group: 'Folha A4 (Pimaco)', name: 'Pimaco A4249 (126 por folha · 26 × 15 mm)', kind: 'sheet', ...A4, cols: 7, rows: 18, w: 26, h: 15, gapX: 1.9, gapY: 0, top: 13.5, left: 8.3 },
+  { id: 'p-a4261', group: 'Folha A4 (Pimaco)', name: 'Pimaco A4261 (18 por folha · 63,5 × 46,6 mm)', ...sheet(A4, 3, 6, 63.5, 46.6, 2.5) },
+  { id: 'p-a4264', group: 'Folha A4 (Pimaco)', name: 'Pimaco A4264 (12 por folha · 63,5 × 72 mm)', ...sheet(A4, 3, 4, 63.5, 72, 2.5) },
+  { id: 'p-a4265', group: 'Folha A4 (Pimaco)', name: 'Pimaco A4265 (8 por folha · 99,1 × 67,7 mm)', ...sheet(A4, 2, 4, 99.1, 67.7, 2.5) },
+  { id: 'p-a4268', group: 'Folha A4 (Pimaco)', name: 'Pimaco A4268 (2 por folha · 199,9 × 143,5 mm)', ...sheet(A4, 1, 2, 199.9, 143.5) },
+  { id: 'p-a4267', group: 'Folha A4 (Pimaco)', name: 'Pimaco A4267 (1 por folha · 199,9 × 288,5 mm)', ...sheet(A4, 1, 1, 199.9, 288.5), gondola: true },
   // Folha Carta Pimaco
   { id: 'p-6180', group: 'Folha Carta (Pimaco)', name: 'Pimaco 6180 (30 por folha · 66,7 × 25,4 mm)', kind: 'sheet', ...LETTER, cols: 3, rows: 10, w: 66.7, h: 25.4, gapX: 3.17, gapY: 0, top: 12.7, left: 4.76 },
   { id: 'p-6187', group: 'Folha Carta (Pimaco)', name: 'Pimaco 6187 (80 por folha · 44,45 × 12,7 mm)', kind: 'sheet', ...LETTER, cols: 4, rows: 20, w: 44.45, h: 12.7, gapX: 7.62, gapY: 0, top: 12.7, left: 7.62 },
+  { id: 'p-6181', group: 'Folha Carta (Pimaco)', name: 'Pimaco 6181 (20 por folha · 101,6 × 25,4 mm)', ...sheet(LETTER, 2, 10, 101.6, 25.4, 4.8) },
+  { id: 'p-6182', group: 'Folha Carta (Pimaco)', name: 'Pimaco 6182 (14 por folha · 101,6 × 33,9 mm)', ...sheet(LETTER, 2, 7, 101.6, 33.9, 4.8) },
+  { id: 'p-6183', group: 'Folha Carta (Pimaco)', name: 'Pimaco 6183 (10 por folha · 101,6 × 50,8 mm)', ...sheet(LETTER, 2, 5, 101.6, 50.8, 4.8) },
+  { id: 'p-6184', group: 'Folha Carta (Pimaco)', name: 'Pimaco 6184 (6 por folha · 101,6 × 84,7 mm)', ...sheet(LETTER, 2, 3, 101.6, 84.7, 4.8) },
   // Folha comum para recortar
-  { id: 'a4-gondola-24', group: 'Papel A4 comum (recortar)', name: 'Papel A4 normal para gôndola (24 por folha · 70 × 37 mm)', kind: 'sheet', ...A4, cols: 3, rows: 8, w: 70, h: 37.12, gapX: 0, gapY: 0, top: 0, left: 0, cut: true },
-  { id: 'a4-gondola-8', group: 'Papel A4 comum (recortar)', name: 'Papel A4 preço grande (8 por folha · 105 × 74 mm)', kind: 'sheet', ...A4, cols: 2, rows: 4, w: 105, h: 74.25, gapX: 0, gapY: 0, top: 0, left: 0, cut: true },
+  { id: 'a4-gondola-24', group: 'Papel A4 comum (gôndola e recorte)', name: 'Papel A4 normal para gôndola (24 por folha · 70 × 37 mm)', kind: 'sheet', ...A4, cols: 3, rows: 8, w: 70, h: 37.12, gapX: 0, gapY: 0, top: 0, left: 0, cut: true, gondola: true },
+  { id: 'a4-gondola-faixa', group: 'Papel A4 comum (gôndola e recorte)', name: 'Faixa de gôndola (8 por folha · 210 × 37 mm)', kind: 'sheet', ...A4, cols: 1, rows: 8, w: 210, h: 37.12, gapX: 0, gapY: 0, top: 0, left: 0, cut: true, gondola: true },
+  { id: 'a4-gondola-8', group: 'Papel A4 comum (gôndola e recorte)', name: 'Preço grande (8 por folha · 105 × 74 mm)', kind: 'sheet', ...A4, cols: 2, rows: 4, w: 105, h: 74.25, gapX: 0, gapY: 0, top: 0, left: 0, cut: true, gondola: true },
+  { id: 'a4-gondola-4', group: 'Papel A4 comum (gôndola e recorte)', name: 'Placa de preço (4 por folha · 105 × 148 mm)', kind: 'sheet', ...A4, cols: 2, rows: 2, w: 105, h: 148.5, gapX: 0, gapY: 0, top: 0, left: 0, cut: true, gondola: true },
+  { id: 'a4-cartaz-1', group: 'Papel A4 comum (gôndola e recorte)', name: 'Cartaz de oferta (1 por folha · A4 inteira)', kind: 'sheet', ...A4, cols: 1, rows: 1, w: 210, h: 297, gapX: 0, gapY: 0, top: 0, left: 0, gondola: true },
+  { id: 'a4-recorte-40', group: 'Papel A4 comum (gôndola e recorte)', name: 'Recortar 40 por folha (52,5 × 29,7 mm)', kind: 'sheet', ...A4, cols: 4, rows: 10, w: 52.5, h: 29.7, gapX: 0, gapY: 0, top: 0, left: 0, cut: true },
+  { id: 'a4-recorte-65', group: 'Papel A4 comum (gôndola e recorte)', name: 'Recortar 65 por folha (42 × 22,8 mm)', kind: 'sheet', ...A4, cols: 5, rows: 13, w: 42, h: 22.8, gapX: 0, gapY: 0, top: 0, left: 0, cut: true },
 ]
 
 export interface LabelOptions {
@@ -88,6 +117,21 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
       ${t.logo && store.logo ? `<img class="logo" src="${esc(store.logo)}" alt="">` : o.store || t.logo ? `<div class="st" style="font-size:${fName * 0.85}pt">${esc(store.name)}</div>` : ''}
       ${brand}${o.name ? `<div class="nm" style="font-size:${fName}pt">${esc(tagName)}</div>` : ''}${attrs}
       ${size}<div class="grow"></div>${priceH}${barH_}${codeH}</div>`
+  }
+  if (t.gondola) {
+    // gôndola: preço ocupa o espaço; o nome em cima; código embaixo (se couber)
+    const k = Math.min(t.w / 1.6, t.h)
+    const gPrice = Math.max(14, Math.min(150, k * 1.15))
+    const gName = Math.max(7, Math.min(40, k * 0.24))
+    const [reais, cents] = brl(Number(it.price)).replace(/^R\$\s?/, '').split(',')
+    const gBar = showBar && t.h >= 28 ? `<div class="bc" style="height:${Math.min(14, t.h * 0.18)}mm;width:${Math.min(60, t.w * 0.45)}mm">${smartBarcodeSvg(it.code, 50).replace('<svg ', '<svg width="100%" height="100%" ')}</div>` : ''
+    return `<div class="l gd">
+      ${o.store ? `<div class="st" style="font-size:${gName * 0.6}pt">${esc(store.name)}</div>` : ''}
+      ${brand}${o.name ? `<div class="nm" style="font-size:${gName}pt">${esc(it.name)}</div>` : ''}${attrs}
+      <div class="grow"></div>
+      ${o.price ? `<div class="gp"><span class="rs" style="font-size:${gPrice * 0.3}pt">R$</span><span class="int" style="font-size:${gPrice}pt">${esc(reais)}</span><span class="ct" style="font-size:${gPrice * 0.42}pt">,${esc(cents ?? '00')}</span></div>` : ''}
+      <div class="gb">${gBar}${o.code ? `<div class="cd" style="font-size:${Math.max(5, gName * 0.55)}pt">${esc(it.code)}</div>` : ''}</div>
+    </div>`
   }
   if (tiny) return `<div class="l tiny">${o.name ? nameH : ''}${barH_}<div class="row">${codeH}${priceH}</div></div>`
   return `<div class="l">
@@ -145,6 +189,11 @@ export function labelsDocument(items: LabelItem[], t: LabelTemplate, o: LabelOpt
     .tag .pr { margin: 1mm 0 .5mm; }
     .tag .bc { width: 92%; }
     .tag .sz { font-weight: 800; line-height: 1; min-width: 60%; padding: 1mm 1.5mm; border: 0.5mm solid #000; border-radius: 1mm; }
+    .gd { padding: ${Math.min(4, t.h * 0.06)}mm ${Math.min(5, t.w * 0.04)}mm; }
+    .gd .nm { -webkit-line-clamp: 2; }
+    .gp { display: flex; align-items: flex-start; justify-content: center; font-weight: 900; line-height: .9; white-space: nowrap; letter-spacing: -.02em; }
+    .gp .rs { margin-top: .35em; margin-right: .15em; font-weight: 800; } .gp .ct { margin-top: .12em; }
+    .gb { display: flex; align-items: flex-end; justify-content: space-between; gap: 2mm; margin-top: .8mm; }
     @media screen { body { background: ${preview ? '#e5e7eb' : '#fff'}; padding: ${preview ? '10px' : '0'}; } .pg { background: #fff; margin: 0 auto ${preview ? '10px' : '0'}; box-shadow: ${preview ? '0 1px 4px rgba(0,0,0,.2)' : 'none'}; } }
   </style></head><body>${pages.map(pageHtml).join('')}</body></html>`
 }

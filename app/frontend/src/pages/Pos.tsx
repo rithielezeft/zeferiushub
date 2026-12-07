@@ -2,7 +2,7 @@ import { DiscountInput, discountValue, type DiscountMode } from '../components/D
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownCircle, ArrowUpCircle, Banknote, BarChart3, CheckCircle2, Loader2, Settings2, Camera, CreditCard, FileDown, History, Lock, Minus, Plus, Printer, QrCode,
+  ArrowDownCircle, ArrowUpCircle, Banknote, BarChart3, CheckCircle2, Loader2, Settings2, Camera, CreditCard, FileDown, History, Lock, Minus, Package, Plus, Printer, QrCode,
   Receipt, ScanLine, Search, ShoppingCart, Ticket, Trash2, Undo2, UserRound, Wallet, X,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -16,8 +16,8 @@ import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Sel
 import { BarcodeScanner, cameraAvailable } from '../components/BarcodeScanner'
 import { productCode, useProducts, type Product } from './Stock'
 import { BILLS, useCashSettings } from '../lib/cash'
-import { CARD_BRAND, INFINITETAP_STORE, feeOf, infiniteTapLink, usePosSettings, type Machine } from '../lib/pos'
-import { printHtml, receiptHtml, type ReceiptData } from '../lib/receipt'
+import { CARD_BRAND, INFINITETAP_STORE, feeOf, infiniteTapLink, usePosSettings, type Machine, type ReceiptModel } from '../lib/pos'
+import { RECEIPT_MODELS, paperOf, printHtml, receiptHtml, type ReceiptData } from '../lib/receipt'
 import { PosSettingsModal } from '../components/PosSettingsModal'
 import { api } from '../lib/api'
 import { StoreCreditsModal, VALIDITY, VoucherCard, type CreditLookup, type StoreCredit } from '../components/StoreCredit'
@@ -59,15 +59,19 @@ function payLine(p: Sale['payments'][number]) {
 }
 
 /** Monta e imprime o cupom da venda (busca os dados da empresa na hora). */
-export async function printSaleReceipt(sale: Sale, tenantId: string, cfg: ReturnType<typeof usePosSettings>['receipt'], clientName?: string | null, sellerName?: string | null) {
-  const { data: c } = await supabase.from('tenants').select('name, document, phone, address, logo').eq('id', tenantId).maybeSingle()
+export async function printSaleReceipt(sale: Sale, tenantId: string, cfg: ReturnType<typeof usePosSettings>['receipt'], clientName?: string | null, sellerName?: string | null, model: ReceiptModel = cfg.model || 'classico') {
+  const [{ data: c }, cl] = await Promise.all([
+    supabase.from('tenants').select('name, document, phone, address, logo').eq('id', tenantId).maybeSingle(),
+    sale.client_id ? supabase.from('clients').select('document, phone, address').eq('tenant_id', tenantId).eq('id', sale.client_id).maybeSingle() : Promise.resolve({ data: null }),
+  ])
   const data: ReceiptData = {
     company: (c ?? { name: '' }) as ReceiptData['company'], number: sale.number, created_at: sale.created_at, status: sale.status,
     items: (sale.items ?? []).map((i) => ({ description: i.description, qty: Number(i.qty), unit_price: Number(i.unit_price), total: Number(i.total), returned_qty: Number(i.returned_qty) })),
     subtotal: Number(sale.subtotal ?? sale.total), discount: Number(sale.discount ?? 0), total: Number(sale.total), change: Number(sale.change_amount ?? 0),
     payments: sale.payments.map(payLine), client: clientName, seller: sellerName,
+    clientInfo: (cl.data as ReceiptData['clientInfo']) ?? null,
   }
-  return printHtml(receiptHtml(data, cfg), cfg.paper)
+  return printHtml(receiptHtml(data, cfg, model), paperOf(cfg, model))
 }
 
 /** Cobrança na maquininha Mercado Pago Point: envia o valor e espera a aprovação. */
@@ -247,16 +251,26 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   }, [findByCode, parentIds])
   useBarcodeScanner(onScan, !camera && !receipt && !modal)
 
+  // "3*7891234567890" (ou 3x) vende 3 unidades do código; funciona com busca por nome também
+  const multi = search.match(/^\s*(\d+(?:[.,]\d+)?)\s*[*xX]\s*(.+)$/)
+  const searchTerm = multi ? multi[2] : search
+  const searchQty = multi ? num(multi[1]) : 1
   const matches = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const q = searchTerm.trim().toLowerCase()
     if (!q || !products) return []
     return products.filter((p) => p.active && !parentIds.has(p.id) && (p.name.toLowerCase().includes(q) || p.barcode?.includes(q) || p.sku?.toLowerCase().includes(q) || productCode(p.number).toLowerCase() === q || (p.brand ?? '').toLowerCase().includes(q))).slice(0, 8)
-  }, [search, products, parentIds])
+  }, [searchTerm, products, parentIds])
 
   function onSearchEnter() {
-    const exact = findByCode(search)
-    if (exact) { add(exact); beep(true); setSearch(''); return }
-    if (matches.length === 1) { add(matches[0]); setSearch('') }
+    const exact = findByCode(searchTerm)
+    const q = searchQty > 0 ? searchQty : 1
+    if (exact && parentIds.has(exact.id)) { setSearch(exact.name); setMsg({ kind: 'info', text: `${exact.name} tem variações: escolha qual na lista.` }); return }
+    if (exact) { add(exact, q); beep(true); setSearch(''); return }
+    if (matches.length === 1) { add(matches[0], q); setSearch('') }
+  }
+  /** + / − no campo de busca vazio mudam a quantidade do último item */
+  function bumpLast(d: number) {
+    setCart((c) => (c.length ? c.map((x, j) => (j === c.length - 1 ? { ...x, qty: Math.max(1, x.qty + d) } : x)) : c))
   }
 
   // o valor recebido acompanha o total quando há uma forma só
@@ -398,6 +412,59 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
 
   const clientName = clients.find((c) => c.id === clientId)?.name
 
+  // ---------- atalhos de teclado ----------
+  const [help, setHelp] = useState(false)
+  const escAt = useRef(0)
+  const keys = useRef({ finish, reset })
+  keys.current = { finish, reset }
+  const state = useRef({ receipt, blocked: false, help, cart, search, total })
+  state.current = { receipt, blocked: !!modal || posCfg || point != null || camera || avulso, help, cart, search, total }
+  useEffect(() => {
+    const focus = (sel: string) => { const el = document.querySelector<HTMLElement>(sel); if (el) { el.focus(); if (el instanceof HTMLInputElement) el.select() } }
+    const onKey = (e: KeyboardEvent) => {
+      const st = state.current, k = e.key
+      if (st.help) { if (k === 'F1') { e.preventDefault(); setHelp(false) } return }
+      if (st.receipt) {
+        if (k === 'F2' || k === 'F10' || k === 'Escape') { e.preventDefault(); e.stopPropagation(); setReceipt(null); setTimeout(() => searchRef.current?.focus(), 0) }
+        return
+      }
+      if (st.blocked) return
+      const fk: Record<string, () => void> = {
+        F1: () => setHelp(true),
+        F2: () => { searchRef.current?.focus(); searchRef.current?.select() },
+        F3: () => focus('[data-testid=pos-cart] li:last-child input[aria-label=Quantidade]'),
+        F4: () => focus('[data-testid=pos-client]'),
+        F5: () => focus('[data-testid=pos-discount]'),
+        F6: () => focus('[data-testid=pos-method-0]'),
+        F7: () => setAvulso(true),
+        F8: () => setModal('history'),
+        F9: () => setModal('move'),
+        F10: () => keys.current.finish(),
+      }
+      if (fk[k] && !e.altKey && !e.metaKey) { e.preventDefault(); fk[k](); return }
+      if (k === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); keys.current.finish(); return }
+      // Alt+1…6: forma de pagamento única com o total
+      const digit = /^Digit([1-6])$/.exec(e.code)
+      if (digit && e.altKey && !e.ctrlKey) {
+        e.preventDefault()
+        const m = (['dinheiro', 'pix', 'credito', 'debito', 'fiado', 'outro'] as Method[])[Number(digit[1]) - 1]
+        payTouched.current = false
+        setPays([{ method: m, amount: st.total ? st.total.toFixed(2).replace('.', ',') : '', machine: isCardish(m) ? defaultMachine(m) : undefined, installments: 1 }])
+        setTimeout(() => focus('[data-testid=pos-amount-0]'), 0)
+        return
+      }
+      if (k === 'Escape') {
+        if (st.search) { setSearch(''); searchRef.current?.focus(); return }
+        if (!st.cart.length) return
+        if (Date.now() - escAt.current < 3000) { escAt.current = 0; keys.current.reset(); setMsg({ kind: 'info', text: 'Venda cancelada.' }) }
+        else { escAt.current = Date.now(); setMsg({ kind: 'info', text: 'Aperte Esc de novo para cancelar esta venda.' }) }
+      }
+    }
+    // fase de captura: a frente de caixa responde antes dos atalhos gerais do sistema (F2 = nova OS etc.)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <>
       <PageHeader
@@ -406,6 +473,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setModal('history')} data-testid="pos-history"><History size={16} /> Vendas e devoluções</Button>
+            <Link to="/vendas/vendidos" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium hover:bg-slate-50" data-testid="pos-sold"><Package size={16} /> Produtos vendidos</Link>
             <Button variant="secondary" onClick={() => setModal('credits')} data-testid="pos-credits"><Ticket size={16} /> Vales</Button>
             {can('owner', 'admin') && <Button variant="secondary" onClick={() => setPosCfg(true)} data-testid="pos-settings-open"><Settings2 size={16} /> Maquininhas e cupom</Button>}
             {perm('reports') !== 'none' && <Link to="/vendas/relatorio" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium hover:bg-slate-50" data-testid="pos-report"><BarChart3 size={16} /> Relatório</Link>}
@@ -422,11 +490,15 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
             <div className="relative flex-1">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <Input ref={searchRef} autoFocus className="pl-9" placeholder="Bipe o código ou busque o produto" value={search}
-                onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onSearchEnter() } }} data-testid="pos-search" />
+                onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => {
+                  if (e.key === 'Enter') { e.preventDefault(); onSearchEnter() }
+                  else if (!search && (e.key === '+' || e.key === '-')) { e.preventDefault(); bumpLast(e.key === '+' ? 1 : -1) }
+                  else if (!search && e.key === 'Delete' && cart.length) { e.preventDefault(); setCart((c) => c.slice(0, -1)) }
+                }} data-testid="pos-search" />
               {matches.length > 0 && (
                 <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
                   {matches.map((p) => (
-                    <button key={p.id} type="button" onClick={() => { add(p); setSearch(''); searchRef.current?.focus() }}
+                    <button key={p.id} type="button" onClick={() => { add(p, searchQty > 0 ? searchQty : 1); setSearch(''); searchRef.current?.focus() }}
                       className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-slate-50">
                       {p.image ? <img src={p.image} alt="" className="h-8 w-8 rounded object-cover" /> : <span className="h-8 w-8 rounded bg-slate-100" />}
                       <span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="text-xs text-slate-500">{p.barcode ?? productCode(p.number)}{p.brand ? ` · ${p.brand}` : ''} · estoque {qtyFmt(p.stock_qty)}</span></span>
@@ -439,7 +511,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
             {cameraAvailable() && <Button variant="secondary" onClick={() => setCamera(true)} aria-label="Ler com a câmera"><Camera size={18} /></Button>}
             <Button variant="secondary" onClick={() => setAvulso(true)} aria-label="Item avulso"><Plus size={18} /></Button>
           </div>
-          <p className="mt-2 flex items-center gap-1 text-xs text-slate-500"><ScanLine size={14} /> Leitor USB/Bluetooth funciona direto nesta tela. Enter adiciona o produto buscado.</p>
+          <p className="mt-2 flex items-center gap-1 text-xs text-slate-500"><ScanLine size={14} /> Leitor USB/Bluetooth funciona direto nesta tela. Enter adiciona; <b className="font-mono">3*</b> antes do código vende 3.</p>
 
           {cart.length === 0 ? (
             <div className="py-12 text-center text-slate-400"><ShoppingCart size={40} className="mx-auto mb-2" />Nenhum item ainda</div>
@@ -477,7 +549,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
           <div className="flex items-baseline justify-between border-t border-slate-100 pt-3"><span className="font-semibold">Total</span><span className="text-3xl font-bold" data-testid="pos-total">{brl(total)}</span></div>
 
           <Field label="Cliente (opcional)">
-            <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+            <Select value={clientId} onChange={(e) => setClientId(e.target.value)} data-testid="pos-client">
               <option value="">Consumidor</option>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
@@ -579,11 +651,22 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
             {clientName && <div className="mt-1 text-xs text-slate-500">Cliente: {clientName}</div>}
           </div>
 
-          <Button onClick={finish} disabled={busy || !cart.length} className="py-3 text-base" data-testid="pos-finish"><Receipt size={18} /> Finalizar venda</Button>
+          <Button onClick={finish} disabled={busy || !cart.length} className="py-3 text-base" data-testid="pos-finish"><Receipt size={18} /> Finalizar venda <kbd className="ml-1 hidden rounded bg-white/20 px-1.5 text-xs sm:inline">F10</kbd></Button>
           {cart.length > 0 && <button className="text-sm text-slate-500 hover:text-red-600" onClick={reset}>Cancelar esta venda</button>}
         </Card>
       </div>
 
+      <div className="mt-4 hidden flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 lg:flex" data-testid="pos-shortcuts-bar">
+        {SHORTCUTS.slice(0, 9).map(([k, l]) => <span key={k}><kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-700">{k}</kbd> {l}</span>)}
+        <button type="button" className="text-brand-600 hover:underline" onClick={() => setHelp(true)} data-testid="pos-shortcuts-open">ver todos os atalhos</button>
+      </div>
+      <Modal open={help} title="Atalhos do teclado" onClose={() => setHelp(false)}>
+        <table className="w-full text-sm" data-testid="pos-shortcuts">
+          <tbody className="divide-y divide-slate-100">
+            {SHORTCUTS.map(([k, l]) => <tr key={k}><td className="w-36 py-2"><kbd className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 font-mono text-xs">{k}</kbd></td><td className="py-2">{l}</td></tr>)}
+          </tbody>
+        </table>
+      </Modal>
       {camera && <BarcodeScanner continuous title="Ler produtos" onCode={(c) => onScan(c)} onClose={() => setCamera(false)} />}
       {avulso && <AvulsoModal onClose={() => setAvulso(false)} onAdd={(i) => { setCart((c) => [...c, i]); setAvulso(false) }} />}
       {receipt && <SaleReceipt sale={receipt} clientName={clients.find((c) => c.id === receipt.client_id)?.name} onClose={() => setReceipt(null)} />}
@@ -599,6 +682,16 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     </>
   )
 }
+
+const SHORTCUTS: [string, string][] = [
+  ['F1', 'Ajuda (esta lista)'], ['F2', 'Buscar produto'], ['F3', 'Quantidade do último item'], ['F4', 'Cliente'],
+  ['F5', 'Desconto'], ['F6', 'Forma de pagamento'], ['F7', 'Item avulso'], ['F8', 'Vendas e devoluções'],
+  ['F10', 'Finalizar venda'], ['F9', 'Sangria / suprimento'], ['Ctrl + Enter', 'Finalizar venda'],
+  ['Alt + 1 … 6', 'Pagar tudo em: 1 dinheiro · 2 Pix · 3 crédito · 4 débito · 5 a prazo · 6 outro'],
+  ['3*código', 'Vende 3 unidades (digite antes de bipar ou buscar)'], ['+ / −', 'Mais ou menos 1 no último item (busca vazia)'],
+  ['Delete', 'Tira o último item (busca vazia)'], ['Esc', 'Limpa a busca · Esc duas vezes cancela a venda'],
+  ['F2 / Esc', 'No cupom: começar a próxima venda'],
+]
 
 function AvulsoModal({ onClose, onAdd }: { onClose: () => void; onAdd: (i: CartItem) => void }) {
   const [d, setD] = useState({ description: '', qty: '1', price: '' })
@@ -621,6 +714,7 @@ function SaleReceipt({ sale, clientName, onClose }: { sale: Sale; clientName?: s
   const posCfg = usePosSettings()
   const [pdfBusy, setPdfBusy] = useState(false)
   const [note, setNote] = useState('')
+  const [model, setModel] = useState<ReceiptModel>(posCfg.receipt.model || 'classico')
   async function pdf() {
     if (!current) return
     setPdfBusy(true)
@@ -639,7 +733,7 @@ function SaleReceipt({ sale, clientName, onClose }: { sale: Sale; clientName?: s
   }
   async function print() {
     if (!current) return
-    const ok = await printSaleReceipt(sale, current.tenant.id, posCfg.receipt, clientName, profile?.full_name)
+    const ok = await printSaleReceipt(sale, current.tenant.id, posCfg.receipt, clientName, profile?.full_name, model)
     if (!ok) setNote('A impressão foi bloqueada nesta visualização. Use "Baixar PDF".')
   }
   return (
@@ -658,9 +752,14 @@ function SaleReceipt({ sale, clientName, onClose }: { sale: Sale; clientName?: s
         {Number(sale.change_amount) > 0 && <div className="flex justify-between font-semibold"><span>Troco</span><span>{brl(Number(sale.change_amount))}</span></div>}
       </div>
       {note && <div className="no-print mt-3"><Alert kind="info">{note}</Alert></div>}
-      <div className="no-print mt-4 grid grid-cols-3 gap-2">
+      <label className="no-print mt-4 flex items-center gap-2 text-sm text-slate-600">Modelo
+        <Select value={model} onChange={(e) => setModel(e.target.value as ReceiptModel)} className="flex-1" data-testid="pos-receipt-model">
+          {RECEIPT_MODELS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </Select>
+      </label>
+      <div className="no-print mt-2 grid grid-cols-3 gap-2">
         <Button variant="secondary" onClick={pdf} disabled={pdfBusy}><FileDown size={16} /> PDF</Button>
-        <Button variant="secondary" onClick={print} data-testid="pos-print"><Printer size={16} /> Imprimir cupom</Button>
+        <Button variant="secondary" onClick={print} data-testid="pos-print"><Printer size={16} /> Imprimir</Button>
         <Button onClick={onClose} data-testid="pos-next">Nova venda</Button>
       </div>
     </Modal>
@@ -958,6 +1057,7 @@ function SaleDetail({ sale, onClose }: { sale: Sale; onClose: (changed?: boolean
       <div className="mb-1 flex justify-between font-semibold"><span>Total</span><span>{brl(Number(sale.total))}</span></div>
       <div className="mb-3 text-xs text-slate-500">Pago com {sale.payments.map((p) => `${METHOD[p.method]?.label ?? p.method}${payLine(p).detail ? ` (${payLine(p).detail})` : ''} ${brl(Number(p.amount))}`).join(' + ')}</div>
       {mode === 'view' && <button onClick={() => current && printSaleReceipt(sale, current.tenant.id, posCfg.receipt, client?.name, people.find((x) => x.id === sale.seller_id)?.name)} className="mb-3 inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline" data-testid="sale-reprint"><Printer size={15} /> Imprimir cupom de novo</button>}
+      {mode === 'view' && sale.status === 'completed' && <button onClick={() => current && printSaleReceipt(sale, current.tenant.id, posCfg.receipt, client?.name, null, 'troca')} className="mb-3 ml-4 inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline" data-testid="sale-exchange-print"><Ticket size={15} /> Cupom de troca</button>}
       {sale.status === 'cancelled' && <Alert kind="info">Cancelada{sale.cancel_reason ? `: ${sale.cancel_reason}` : ''}</Alert>}
       {err && <div className="mb-2"><Alert>{err}</Alert></div>}
       {sale.status === 'completed' && mode === 'view' && (

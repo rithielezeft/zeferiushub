@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CashReport } from '../components/CashControl'
+import { SoldItems } from '../components/SoldItems'
 import { FinanceResult } from '../components/FinanceResult'
 import { ArrowDownCircle, ArrowUpCircle, Check, ChevronLeft, ChevronRight, Plus, QrCode, Trash2, Undo2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -35,11 +36,11 @@ const monthRange = (y: number, m: number) => {
   return [`${y}-${p(m + 1)}-01`, `${y}-${p(m + 1)}-${p(last)}`] as const
 }
 
-type FinTab = 'contas' | 'resultado' | 'caixas'
+type FinTab = 'contas' | 'resultado' | 'caixas' | 'vendidos'
 function FinanceTabs({ tab, setTab, hasCash }: { tab: FinTab; setTab: (t: FinTab) => void; hasCash: boolean }) {
   return (
     <div className="mb-4 inline-flex max-w-full overflow-x-auto rounded-xl bg-slate-200/70 p-1" role="tablist">
-      {([['contas', 'Contas a pagar e receber'], ['resultado', 'Resultado e lucro'], ...(hasCash ? [['caixas', 'Caixas']] : [])] as [FinTab, string][]).map(([k, l]) => (
+      {([['contas', 'Contas a pagar e receber'], ['resultado', 'Resultado e lucro'], ...(hasCash ? [['caixas', 'Caixas'], ['vendidos', 'Produtos vendidos']] : [])] as [FinTab, string][]).map(([k, l]) => (
         <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-testid={`fin-tab-${k}`}
           className={`shrink-0 rounded-lg px-4 py-2 text-sm font-medium ${tab === k ? 'bg-white shadow-sm' : 'text-slate-600'}`}>{l}</button>
       ))}
@@ -54,7 +55,7 @@ export default function Finance() {
   const [params, setParams] = useSearchParams()
   const hasCash = access('sales') !== 'none' && access('sales') !== 'locked'
   const aba = params.get('aba')
-  const tab: FinTab = aba === 'resultado' ? 'resultado' : hasCash && aba === 'caixas' ? 'caixas' : 'contas'
+  const tab: FinTab = aba === 'resultado' ? 'resultado' : hasCash && aba === 'caixas' ? 'caixas' : hasCash && aba === 'vendidos' ? 'vendidos' : 'contas'
   const setTab = (t: FinTab) => setParams(t === 'contas' ? {} : { aba: t }, { replace: true })
   const [kind, setKind] = useState<Kind>(params.get('tipo') === 'pagar' ? 'payable' : 'receivable')
   useEffect(() => { const t = params.get('tipo'); if (t) setKind(t === 'pagar' ? 'payable' : 'receivable') }, [params])
@@ -102,6 +103,13 @@ export default function Finance() {
       <PageHeader title="Financeiro" subtitle="Caixas abertos e fechados, falta e sobra" />
       <FinanceTabs tab={tab} setTab={setTab} hasCash={hasCash} />
       <CashReport />
+    </>
+  )
+  if (tab === 'vendidos') return (
+    <>
+      <PageHeader title="Financeiro" subtitle="Todos os produtos vendidos no dia ou no período" />
+      <FinanceTabs tab={tab} setTab={setTab} hasCash={hasCash} />
+      <SoldItems />
     </>
   )
   if (tab === 'resultado') return (

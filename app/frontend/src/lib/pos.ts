@@ -5,12 +5,14 @@ export interface Machine {
   id: string; name: string; kind: 'manual' | 'mp_point' | 'infinitetap'; terminal_id?: string | null; handle?: string | null
   fee_debit: number; fee_credit: number; fee_installment: number; fee_pix: number; max_installments: number; print_on_terminal?: boolean
 }
+export type ReceiptModel = 'classico' | 'compacto' | 'grande' | 'pedido' | 'meia' | 'troca'
 export interface ReceiptSettings {
   paper: '58' | '80' | 'a4'; auto_print: boolean; show_logo: boolean; show_document: boolean; show_address: boolean; show_seller: boolean; copies: number; footer: string
+  model: ReceiptModel; exchange_days: number
 }
 export interface PosSettings { machines: Machine[]; post_fees: boolean; receipt: ReceiptSettings }
 
-export const RECEIPT_DEFAULTS: ReceiptSettings = { paper: '80', auto_print: false, show_logo: true, show_document: true, show_address: true, show_seller: true, copies: 1, footer: 'Obrigado pela preferência!' }
+export const RECEIPT_DEFAULTS: ReceiptSettings = { paper: '80', auto_print: false, show_logo: true, show_document: true, show_address: true, show_seller: true, copies: 1, footer: 'Obrigado pela preferência!', model: 'classico', exchange_days: 30 }
 export const POS_DEFAULTS: PosSettings = { machines: [], post_fees: false, receipt: RECEIPT_DEFAULTS }
 
 export function usePosSettings(): PosSettings {

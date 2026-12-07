@@ -604,6 +604,9 @@
   .ml-1\.5 {
     margin-left: calc(var(--spacing) * 1.5);
   }
+  .ml-4 {
+    margin-left: calc(var(--spacing) * 4);
+  }
   .ml-5 {
     margin-left: calc(var(--spacing) * 5);
   }
@@ -796,6 +799,9 @@
   .min-h-\[40vh\] {
     min-height: 40vh;
   }
+  .min-h-\[42px\] {
+    min-height: 42px;
+  }
   .min-h-\[44px\] {
     min-height: 44px;
   }
@@ -940,14 +946,29 @@
   .min-w-\[3rem\] {
     min-width: 3rem;
   }
+  .min-w-\[120px\] {
+    min-width: 120px;
+  }
+  .min-w-\[180px\] {
+    min-width: 180px;
+  }
+  .min-w-\[200px\] {
+    min-width: 200px;
+  }
   .min-w-\[220px\] {
     min-width: 220px;
   }
   .min-w-\[480px\] {
     min-width: 480px;
   }
+  .min-w-\[560px\] {
+    min-width: 560px;
+  }
   .min-w-\[720px\] {
     min-width: 720px;
+  }
+  .min-w-\[860px\] {
+    min-width: 860px;
   }
   .flex-1 {
     flex: 1;
@@ -1176,6 +1197,9 @@
   }
   .rounded-3xl {
     border-radius: var(--radius-3xl);
+  }
+  .rounded-\[2px\] {
+    border-radius: 2px;
   }
   .rounded-full {
     border-radius: calc(infinity * 1px);
@@ -1409,6 +1433,12 @@
   .bg-red-50 {
     background-color: var(--color-red-50);
   }
+  .bg-red-50\/40 {
+    background-color: color-mix(in srgb, oklch(97.1% 0.013 17.38) 40%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-red-50) 40%, transparent);
+    }
+  }
   .bg-red-100 {
     background-color: var(--color-red-100);
   }
@@ -1493,6 +1523,12 @@
   .bg-white {
     background-color: var(--color-white);
   }
+  .bg-white\/20 {
+    background-color: color-mix(in srgb, #fff 20%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-white) 20%, transparent);
+    }
+  }
   .bg-white\/25 {
     background-color: color-mix(in srgb, #fff 25%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -1562,6 +1598,12 @@
   .bg-clip-text {
     background-clip: text;
   }
+  .fill-amber-200 {
+    fill: var(--color-amber-200);
+  }
+  .fill-sky-200 {
+    fill: var(--color-sky-200);
+  }
   .object-contain {
     object-fit: contain;
   }
@@ -1606,6 +1648,18 @@
   }
   .p-6180 {
     padding: calc(var(--spacing) * 6180);
+  }
+  .p-6181 {
+    padding: calc(var(--spacing) * 6181);
+  }
+  .p-6182 {
+    padding: calc(var(--spacing) * 6182);
+  }
+  .p-6183 {
+    padding: calc(var(--spacing) * 6183);
+  }
+  .p-6184 {
+    padding: calc(var(--spacing) * 6184);
   }
   .p-6187 {
     padding: calc(var(--spacing) * 6187);
@@ -2124,6 +2178,9 @@
   .ring-slate-200 {
     --tw-ring-color: var(--color-slate-200);
   }
+  .ring-slate-300 {
+    --tw-ring-color: var(--color-slate-300);
+  }
   .ring-slate-900 {
     --tw-ring-color: var(--color-slate-900);
   }
@@ -2443,6 +2500,9 @@
     .sm\:w-36 {
       width: calc(var(--spacing) * 36);
     }
+    .sm\:w-44 {
+      width: calc(var(--spacing) * 44);
+    }
     .sm\:w-48 {
       width: calc(var(--spacing) * 48);
     }
@@ -2717,6 +2777,9 @@
     }
     .lg\:grid-cols-\[1fr_360px\] {
       grid-template-columns: 1fr 360px;
+    }
+    .lg\:grid-cols-\[minmax\(0\,1fr\)_260px\] {
+      grid-template-columns: minmax(0,1fr) 260px;
     }
     .lg\:grid-cols-\[minmax\(0\,1fr\)_minmax\(0\,1\.1fr\)\] {
       grid-template-columns: minmax(0,1fr) minmax(0,1.1fr);

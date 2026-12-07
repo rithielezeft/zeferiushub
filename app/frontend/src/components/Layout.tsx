@@ -59,6 +59,7 @@ export default function Layout() {
   useEffect(() => {
     const actions = quickActions(!!segment.retail, segment.orderLabel).filter((a) => a.key && allowed(a, access))
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return // a tela atual já usou a tecla (ex.: atalhos da frente de caixa)
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); return }
       const a = actions.find((x) => x.key === e.key)
       if (a && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('[role=dialog]')) { e.preventDefault(); navigate(a.to) }
@@ -76,6 +77,14 @@ export default function Layout() {
       { to: '/clientes/orcamentos', label: 'Orçamentos', show: ok('quotes') },
       { to: '/clientes/chamados', label: 'Chamados', show: ok('orders') },
       { to: '/clientes/relatorios', label: 'Relatórios', show: perm('reports') !== 'none' },
+    ],
+    '/estoque': [
+      { to: '/estoque/etiquetas', label: 'Etiquetas', show: ok('stock') },
+      { to: '/estoque/compras', label: 'Compras', show: ok('stock') },
+    ],
+    '/vendas': [
+      { to: '/vendas/vendidos', label: 'Produtos vendidos', show: ok('sales') },
+      { to: '/vendas/relatorio', label: 'Relatório de vendas', show: ok('sales') && perm('reports') !== 'none' },
     ],
     '/empresa': [
       { to: '/empresa/dados', label: 'Dados da empresa', show: perm('company') !== 'none' },

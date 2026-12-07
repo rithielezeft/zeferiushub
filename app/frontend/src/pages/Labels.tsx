@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowLeft, Eraser, Layers, Printer, Ruler, Search, Tag } from 'lucide-react'
+import { ArrowLeft, Check, Eraser, Layers, Printer, Ruler, Search, Tag } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { brl } from '../lib/format'
@@ -86,26 +86,20 @@ export default function Labels() {
   }
 
   const setC = (k: keyof LabelTemplate, v: string) => setCustom((c) => ({ ...c, [k]: k === 'kind' ? v : Math.max(0, Number(v.replace(',', '.')) || 0) }))
-  const groups = [...new Set(LABEL_TEMPLATES.map((x) => x.group))]
   const check = (k: keyof LabelOptions, label: string) => (
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!opt[k]} onChange={(e) => setOpt({ ...opt, [k]: e.target.checked })} data-testid={`lo-${k}`} /> {label}</label>
   )
 
   return (
     <>
-      <PageHeader title="Etiquetas" subtitle="Código de barras e preço para rolo térmico, folha Pimaco ou papel comum"
+      <PageHeader title="Etiquetas" subtitle="Código de barras e preço: rolo térmico, tags de roupa, Pimaco, gôndola e medida própria"
         action={<Link to="/estoque" className="inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline"><ArrowLeft size={16} /> Estoque</Link>} />
       {!list ? <Spinner /> : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]" data-testid="labels-page">
           <div className="flex flex-col gap-4">
             <Card className="flex flex-col gap-3 p-4">
               <p className="flex items-center gap-2 font-semibold"><Layers size={17} /> Modelo da etiqueta</p>
-              <Field label="Tipo de etiqueta">
-                <Select value={tplId} onChange={(e) => setTplId(e.target.value)} data-testid="label-template">
-                  {groups.map((g) => <optgroup key={g} label={g}>{LABEL_TEMPLATES.filter((x) => x.group === g).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}
-                  <optgroup label="Personalizado"><option value="custom">Medida própria…</option></optgroup>
-                </Select>
-              </Field>
+              <ModelPicker value={tplId} onChange={setTplId} />
               <p className="text-xs text-slate-500" data-testid="label-summary">
                 {tpl.kind === 'sheet' ? `${per} etiquetas por folha (${tpl.cols} × ${tpl.rows}) · ${tpl.w} × ${tpl.h} mm` : `${tpl.cols} ${tpl.cols === 1 ? 'coluna' : 'colunas'} · etiqueta ${tpl.w} × ${tpl.h} mm · rolo de ${Math.round(rollWidth(tpl))} mm`}
               </p>
@@ -142,7 +136,7 @@ export default function Labels() {
 
             <Card className="flex flex-col gap-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold">Produtos</p>
+                <p className="font-semibold">Produtos <span className="ml-1 text-xs font-normal text-slate-500" data-testid="label-count">{chosen.length} {chosen.length === 1 ? 'item diferente' : 'itens diferentes'} · {total.toLocaleString('pt-BR')} de 3.000</span></p>
                 <div className="flex flex-wrap gap-1.5">
                   <button onClick={() => setQty((x) => ({ ...x, ...Object.fromEntries(shown.map((p) => [p.id, '1'])) }))} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium hover:bg-slate-200" data-testid="label-one-each">1 de cada (lista abaixo)</button>
                   <button onClick={() => setQty((x) => ({ ...x, ...Object.fromEntries(shown.filter((p) => Number(p.stock_qty) > 0).map((p) => [p.id, String(Math.floor(Number(p.stock_qty)))])) }))} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium hover:bg-slate-200" data-testid="label-per-stock">Uma por peça em estoque</button>
@@ -184,5 +178,58 @@ export default function Labels() {
         </div>
       )}
     </>
+  )
+}
+
+/** Desenho pequeno do modelo: a folha/rolo com as etiquetas nas posições reais. */
+function Thumb({ t }: { t: LabelTemplate }) {
+  const pw = t.kind === 'sheet' ? t.pageW! : rollWidth(t)
+  const ph = t.kind === 'sheet' ? t.pageH! : t.h * Math.min(3, Math.max(1, Math.round(60 / t.h)))
+  const rows = t.kind === 'sheet' ? t.rows ?? 1 : Math.round(ph / t.h)
+  const k = 40 / Math.max(pw, ph)
+  const cells = []
+  for (let r = 0; r < Math.min(rows, 30); r++) for (let c = 0; c < Math.min(t.cols, 12); c++) {
+    cells.push(<rect key={`${r}-${c}`} x={(t.left + c * (t.w + t.gapX)) * k} y={((t.kind === 'sheet' ? t.top : 0) + r * (t.h + t.gapY)) * k} width={Math.max(0.6, t.w * k - 0.3)} height={Math.max(0.6, t.h * k - 0.3)} rx={t.tag ? 0.8 : 0.4} className={t.gondola ? 'fill-amber-200' : t.tag ? 'fill-sky-200' : 'fill-brand-200'} />)
+  }
+  return (
+    <svg viewBox={`0 0 ${pw * k} ${ph * k}`} width={pw * k} height={ph * k} className="shrink-0 rounded-[2px] bg-white ring-1 ring-slate-300" aria-hidden="true">{cells}</svg>
+  )
+}
+
+const GROUP_CHIPS: [string, string][] = [['', 'Todos'], ['Rolo térmico', 'Rolo térmico'], ['Folha A4 (Pimaco)', 'Pimaco A4'], ['Folha Carta (Pimaco)', 'Pimaco Carta'], ['Papel A4 comum (gôndola e recorte)', 'Gôndola / A4 comum']]
+
+/** Escolha do modelo com busca (nome, código Pimaco, medida ou quantidade por folha). */
+function ModelPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const [q, setQ] = useState('')
+  const [group, setGroup] = useState('')
+  const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/,/g, '.')
+  const words = norm(q).split(/\s+/).filter(Boolean)
+  const list = LABEL_TEMPLATES.filter((t) => (!group || t.group === group) && words.every((w) => norm(`${t.name} ${t.group} ${t.w}x${t.h} ${t.tag ? 'tag roupa' : ''} ${t.gondola ? 'gondola preco grande' : ''}`).includes(w)))
+  const item = (id: string, name: string, sub: string, thumb: ReactNode) => (
+    <li key={id}>
+      <button type="button" onClick={() => onChange(id)} data-testid={`label-model-${id}`} aria-pressed={value === id}
+        className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition ${value === id ? 'bg-brand-50' : 'hover:bg-slate-50'}`}>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-slate-100">{thumb}</span>
+        <span className="min-w-0 flex-1"><span className={`block ${value === id ? 'font-semibold text-brand-700' : 'font-medium'}`}>{name}</span><span className="block text-xs text-slate-500">{sub}</span></span>
+        {value === id && <Check size={16} className="shrink-0 text-brand-600" />}
+      </button>
+    </li>
+  )
+  return (
+    <div className="flex flex-col gap-2" data-testid="label-models">
+      <label className="flex items-center gap-2 rounded-lg border border-slate-300 px-3"><Search size={16} className="text-slate-400" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar modelo: A4251, 50x25, tag, gôndola…" className="min-h-[42px] flex-1 bg-transparent text-sm outline-none" style={{ background: 'transparent' }} data-testid="label-model-search" />
+      </label>
+      <div className="flex flex-wrap gap-1.5">
+        {GROUP_CHIPS.map(([g, l]) => (
+          <button key={l} type="button" onClick={() => setGroup(g)} className={`rounded-full px-2.5 py-1 text-xs font-medium ${group === g ? 'bg-brand-600 text-white' : 'bg-slate-100 hover:bg-slate-200'}`}>{l}</button>
+        ))}
+      </div>
+      <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+        {list.map((t) => item(t.id, t.name, `${t.group} · ${t.kind === 'sheet' ? `${perPage(t)} por folha` : `${t.cols} ${t.cols === 1 ? 'coluna' : 'colunas'}`}`, <Thumb t={t} />))}
+        {(!group && (!words.length || words.some((w) => 'medida propria personalizado'.includes(w)))) && item('custom', 'Medida própria…', 'Digite a largura, altura e colunas da sua etiqueta', <Ruler size={18} className="text-slate-500" />)}
+        {list.length === 0 && words.length > 0 && <li className="p-3 text-center text-sm text-slate-500">Nenhum modelo com “{q}”. Use “Medida própria” com as medidas da sua etiqueta.</li>}
+      </ul>
+    </div>
   )
 }

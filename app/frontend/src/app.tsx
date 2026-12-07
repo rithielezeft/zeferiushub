@@ -32,6 +32,7 @@ import Receivables from './pages/Receivables'
 import SalesReport from './pages/SalesReport'
 import Suggestions from './pages/Suggestions'
 import Labels from './pages/Labels'
+import SoldItemsPage from './pages/SoldItemsPage'
 import ServicePlans from './pages/ServicePlans'
 import Stock from './pages/Stock'
 import Pos from './pages/Pos'
@@ -140,6 +141,7 @@ export function mount() {
             <Route path="empresa/recebimentos" element={<RequireModule module="finance"><Receivables /></RequireModule>} />
             <Route path="vendas" element={<RequireModule module="sales"><Pos /></RequireModule>} />
             <Route path="vendas/relatorio" element={<RequireModule module="sales"><RequirePerm perm="reports"><SalesReport /></RequirePerm></RequireModule>} />
+            <Route path="vendas/vendidos" element={<RequireModule module="sales"><SoldItemsPage /></RequireModule>} />
             <Route path="estoque/compras" element={<RequireModule module="stock"><Purchases /></RequireModule>} />
             <Route path="metas" element={<RequirePerm perm="goals"><Goals /></RequirePerm>} />
             <Route path="estoque" element={<RequireModule module="stock"><Stock /></RequireModule>} />

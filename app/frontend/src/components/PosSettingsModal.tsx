@@ -5,7 +5,15 @@ import { useAuth } from '../auth/AuthProvider'
 import { api } from '../lib/api'
 import { num } from '../lib/format'
 import { usePosSettings, type Machine, type PosSettings, type ReceiptSettings } from '../lib/pos'
+import { RECEIPT_MODELS, paperOf, receiptHtml, type ReceiptData } from '../lib/receipt'
 import { Alert, Button, Field, Input, Modal, Select, Textarea } from './ui'
+
+const sample = (name: string): ReceiptData => ({
+  company: { name: name || 'Sua loja', document: '12345678000190', phone: '11987654321', address: 'Rua das Flores, 120 · Centro' }, number: 1234, created_at: new Date().toISOString(),
+  items: [{ description: 'Camiseta básica - M', qty: 2, unit_price: 49.9, total: 99.8 }, { description: 'Boné aba reta', qty: 1, unit_price: 39.9, total: 39.9 }],
+  subtotal: 139.7, discount: 9.7, total: 130, change: 20, payments: [{ label: 'Dinheiro', amount: 150 }], client: 'Maria Souza', seller: 'João',
+  clientInfo: { document: '12345678909', phone: '11912345678' },
+})
 
 const rid = () => Math.random().toString(36).slice(2, 10)
 const pct = (v: number) => (v ? String(v).replace('.', ',') : '')
@@ -139,6 +147,24 @@ export function PosSettingsModal({ onClose }: { onClose: () => void }) {
             <Field label="Vias"><Select value={receipt.copies} onChange={(e) => setReceipt({ ...receipt, copies: Number(e.target.value) })}><option value={1}>1 via</option><option value={2}>2 vias (cliente e loja)</option><option value={3}>3 vias</option></Select></Field>
             <div className="flex flex-col justify-end gap-1.5">{check('auto_print', 'Imprimir sozinho ao finalizar a venda')}</div>
           </div>
+          <p className="mb-1.5 mt-4 text-sm font-medium">Modelo da notinha</p>
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Modelo da notinha">
+              {RECEIPT_MODELS.map((m) => (
+                <button key={m.id} type="button" role="radio" aria-checked={receipt.model === m.id} onClick={() => setReceipt({ ...receipt, model: m.id })} data-testid={`r-model-${m.id}`}
+                  className={`rounded-lg border p-2.5 text-left transition ${receipt.model === m.id ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-100' : 'border-slate-200 hover:bg-slate-50'}`}>
+                  <span className="block text-sm font-semibold">{m.name}</span>
+                  <span className="block text-xs text-slate-500">{m.desc}</span>
+                </button>
+              ))}
+            </div>
+            <div className="overflow-hidden rounded-lg bg-slate-100" style={{ height: 320 }}>
+              <iframe title="Pré-visualização da notinha" srcDoc={receiptHtml(sample(current?.tenant.name ?? ''), { ...receipt, copies: 1 })} className="origin-top-left border-0"
+                style={{ width: paperOf(receipt) === 'a4' || paperOf(receipt) === 'a5' ? '250%' : '125%', height: paperOf(receipt) === 'a4' || paperOf(receipt) === 'a5' ? 800 : 400, transform: `scale(${paperOf(receipt) === 'a4' || paperOf(receipt) === 'a5' ? 0.4 : 0.8})` }} data-testid="r-preview" />
+            </div>
+          </div>
+          {receipt.model === 'troca' && <div className="mt-2 sm:w-56"><Field label="Prazo de troca (dias)"><Input inputMode="numeric" value={String(receipt.exchange_days ?? 30)} onChange={(e) => setReceipt({ ...receipt, exchange_days: Math.max(1, Math.min(365, Number(e.target.value.replace(/\D/g, '')) || 0)) })} data-testid="r-exchange-days" /></Field></div>}
+          <p className="mt-1 text-xs text-slate-500">Na tela de venda concluída dá para escolher outro modelo na hora (ex.: cupom de troca para presente).</p>
           <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
             {check('show_logo', 'Logo da empresa')}{check('show_document', 'CNPJ/CPF')}{check('show_address', 'Endereço')}{check('show_seller', 'Nome do vendedor')}
           </div>
