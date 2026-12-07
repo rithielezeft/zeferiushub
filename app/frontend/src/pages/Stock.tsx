@@ -1,16 +1,12 @@
-import { examplesOf } from '../lib/segments'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, Barcode, Camera, History, ImagePlus, Package, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Sparkles, Tag, Trash2, Truck, Upload, Wand2, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
 import { brl, fmtDateTime, num } from '../lib/format'
-import { resizeImage } from '../lib/image'
 import { BarcodeScanner } from '../components/BarcodeScanner'
 import { beep, useBarcodeScanner } from '../lib/useScanner'
 import { ImportModal } from '../components/ImportModal'
-import DynamicFields from '../components/DynamicFields'
 import { ActionMenu, Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from '../components/ui'
 
 export interface Product {
@@ -18,6 +14,7 @@ export interface Product {
   unit: string; cost: number; price: number; stock_qty: number; min_stock: number; image: string | null
   attributes: Record<string, string>; description: string | null; active: boolean
   parent_id?: string | null; variant_label?: string | null; variant_size?: string | null; pack_qty?: number | null; name_custom?: boolean
+  supplier_id?: string | null; location?: string | null; expires_at?: string | null; favorite?: boolean
 }
 /** Unidades de caixa/pacote: aceitam "unidades na caixa fechada". */
 export const PACK_UNITS = ['cx', 'pct', 'fardo', 'kit', 'dz']
@@ -26,7 +23,6 @@ interface Movement { id: string; kind: string; qty: number; unit_cost: number | 
 const KIND_LABEL: Record<string, string> = { in: 'Entrada', out: 'Saída', adjust: 'Ajuste', order: 'Usado em OS', order_return: 'Devolução (OS reaberta)', import: 'Importação', sale: 'Venda', sale_return: 'Devolução de venda', purchase: 'Compra recebida' }
 type Filter = 'all' | 'low' | 'zero' | 'inactive'
 const qtyFmt = (n: number) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 })
-const qtyIn = (n: number) => String(Math.round(Number(n) * 1000) / 1000).replace('.', ',')
 export const productCode = (n: number) => `P${String(n).padStart(5, '0')}`
 
 export function useProducts() {
@@ -45,17 +41,21 @@ export default function Stock() {
   const { current, access, segment } = useAuth()
   const canEdit = access('stock') === 'edit'
   const { list, reload } = useProducts()
+  const navigate = useNavigate()
+  // cadastro completo em página própria (abas, resumo, tour)
+  const setEditing = (p: Product | { barcode?: string }) => {
+    if ('id' in p && p.id) navigate(`/estoque/produtos/${p.id}`)
+    else navigate(`/estoque/produtos/novo${(p as { barcode?: string }).barcode ? `?codigo=${encodeURIComponent((p as { barcode?: string }).barcode!)}` : ''}`)
+  }
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
   const [brand, setBrand] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
-  const [editing, setEditing] = useState<Product | { barcode?: string } | null>(null)
   const [moving, setMoving] = useState<{ p: Product; kind: 'in' | 'out' | 'adjust' } | null>(null)
   const [history, setHistory] = useState<Product | null>(null)
   const [scanning, setScanning] = useState(false)
   const [scanMode, setScanMode] = useState<'find' | 'in' | 'out'>('find')
   const [importing, setImporting] = useState(false)
-  const navigate = useNavigate()
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
   // atalhos vindos da central do Estoque e da busca: ?novo=1, ?importar=1, ?filtro=baixo, ?p=ID
   const [params, setParams] = useSearchParams()
@@ -115,7 +115,7 @@ export default function Stock() {
     const p = all.find((x) => x.barcode === code || (x.sku ?? '').toLowerCase() === code.toLowerCase())
     if (p) { setNotice({ kind: 'success', text: `Leitor: ${p.name}` }); setEditing(editFor(p)) }
     else { setNotice({ kind: 'info', text: `Código ${code} não cadastrado. Preencha o produto.` }); setEditing({ barcode: code }) }
-  }, canEdit && !editing && !moving && !history && !scanning && !importing)
+  }, canEdit && !moving && !history && !scanning && !importing)
 
   async function onScan(code: string) {
     const p = all.find((x) => x.barcode === code || (x.sku ?? '').toLowerCase() === code.toLowerCase())
@@ -244,6 +244,11 @@ export default function Stock() {
                     {[productCode(p.number), p.brand, p.category, ...Object.values(p.attributes ?? {}).filter(Boolean)].filter(Boolean).join(' · ')}
                   </span>
                   {p.barcode && <span className="block font-mono text-[11px] text-slate-400">{p.barcode}</span>}
+                  {(p.favorite || p.location || p.expires_at) && <span className="mt-0.5 flex flex-wrap gap-1">
+                    {p.favorite && <span className="rounded bg-amber-50 px-1.5 text-[11px] font-medium text-amber-700">★ favorito</span>}
+                    {p.location && <span className="rounded bg-slate-100 px-1.5 text-[11px] text-slate-600">📍 {p.location}</span>}
+                    {p.expires_at && (() => { const d = Math.round((Date.parse(p.expires_at) - Date.parse(new Date().toISOString().slice(0, 10))) / 86_400_000); return <span className={`rounded px-1.5 text-[11px] font-medium ${d < 0 ? 'bg-red-100 text-red-700' : d <= 30 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`} data-testid="stock-expiry">{d < 0 ? 'vencido' : d === 0 ? 'vence hoje' : d <= 30 ? `vence em ${d} dia${d === 1 ? '' : 's'}` : `validade ${p.expires_at.split('-').reverse().join('/')}`}</span> })()}
+                  </span>}
                   {Number(p.pack_qty) > 0 && <span className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 text-[11px] font-medium text-amber-800" data-testid="stock-pack-badge">1 {p.unit} = {qtyFmt(Number(p.pack_qty))} un · {qtyFmt(Number(p.stock_qty) * Number(p.pack_qty))} un em estoque</span>}
                 </span>
                 <span className="hidden shrink-0 text-right sm:block">
@@ -307,8 +312,6 @@ export default function Stock() {
         </Card>
       )}
 
-      {editing && <ProductEditor product={'id' in editing ? editing as Product : null} variants={'id' in editing ? kids.get((editing as Product).id) ?? [] : []} preset={'id' in editing ? undefined : editing} categories={categories} brands={brands} readOnly={!canEdit}
-        onClose={(c) => { setEditing(null); if (c) reload() }} />}
       {moving && <MoveModal product={moving.p} kind={moving.kind} onClose={(c) => { setMoving(null); if (c) reload() }} />}
       {history && <HistoryModal product={history} onClose={() => setHistory(null)} />}
       {scanning && (
@@ -322,297 +325,7 @@ export default function Stock() {
   )
 }
 
-// ------------------------------------------------------------------ cadastro de produto
-interface VarRow { key: string; id?: string; label: string; size: string; name: string; price: string; cost: string; barcode: string; stock: string; min: string; pack: string; current?: number; custom?: boolean }
-const VARIANT_PRESETS: [string, string[]][] = [
-  ['P · M · G · GG', ['P', 'M', 'G', 'GG']], ['PP ao XGG', ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG']], ['Numeração 34–44', ['34', '36', '38', '40', '42', '44']],
-  ['Calçados 33–44', ['33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44']], ['Infantil 2–16', ['2', '4', '6', '8', '10', '12', '14', '16']], ['110V · 220V', ['110V', '220V']],
-]
-
-function ProductEditor({ product, variants = [], preset, categories, brands = [], readOnly, onClose }: {
-  product: Product | null; variants?: Product[]; preset?: { barcode?: string }; categories: string[]; brands?: string[]; readOnly: boolean; onClose: (changed?: boolean) => void
-}) {
-  const { current, segment } = useAuth()
-  const [vars, setVars] = useState<VarRow[]>(() => variants.filter((v) => v.active).map((v) => ({
-    key: v.id, id: v.id, label: v.variant_label ?? '', size: v.variant_size ?? '', name: v.name_custom ? v.name : '', custom: !!v.name_custom,
-    price: String(v.price), cost: String(v.cost), barcode: String(v.barcode ?? ''), stock: qtyIn(Number(v.stock_qty)), current: Number(v.stock_qty),
-    min: Number(v.min_stock) ? qtyIn(Number(v.min_stock)) : '', pack: v.pack_qty ? qtyIn(Number(v.pack_qty)) : '',
-  })))
-  const [boxIn, setBoxIn] = useState('')
-  const [varText, setVarText] = useState('')
-  const hadVariants = variants.length > 0
-  const addVars = (labels: string[]) => setVars((vs) => {
-    const have = new Set(vs.map((v) => v.label.trim().toLowerCase()))
-    const fresh: string[] = []
-    for (const l of labels.map((x) => x.trim())) if (l && !have.has(l.toLowerCase())) { have.add(l.toLowerCase()); fresh.push(l) }
-    return [...vs, ...fresh.map((l) => ({ key: Math.random().toString(36).slice(2), label: l, size: '', name: '', price: '', cost: '', barcode: '', stock: '', min: '', pack: '' }))]
-  })
-  const updVar = (k: string, v: Partial<VarRow>) => setVars((vs) => vs.map((x) => (x.key === k ? { ...x, ...v } : x)))
-  const [f, setF] = useState({
-    name: product?.name ?? '', barcode: String(product?.barcode ?? preset?.barcode ?? ''), sku: String(product?.sku ?? ''), category: product?.category ?? '',
-    brand: product?.brand ?? '', unit: product?.unit ?? 'un', cost: product ? String(product.cost) : '', price: product ? String(product.price) : '',
-    markup: '', min_stock: product ? String(product.min_stock) : '', initial: '', description: product?.description ?? '', active: product?.active ?? true,
-    pack: product?.pack_qty ? qtyIn(Number(product.pack_qty)) : '',
-  })
-  const isPack = PACK_UNITS.includes(f.unit)
-  const boxPieces = vars.reduce((t, v) => t + num(v.pack), 0)
-  /** próximo código interno livre (EAN-13 começando com 20), reservado no servidor para não repetir */
-  async function newCode(): Promise<string | null> {
-    if (!current) return null
-    const { data, error } = await supabase.rpc('next_barcode', { p_tenant: current.tenant.id })
-    if (error) { setError(error.message); return null }
-    return String(data)
-  }
-  async function genVarCodes() {
-    for (const v of vars) {
-      if (v.barcode.trim()) continue
-      const c = await newCode()
-      if (!c) return
-      updVar(v.key, { barcode: c })
-    }
-  }
-  const autoName = (v: VarRow) => `${(f.name || 'Produto').trim()} - ${v.label.trim()}${v.size.trim() ? ` ${v.size.trim()}` : ''}`
-  const [attrs, setAttrs] = useState<Record<string, string>>(product?.attributes ?? {})
-  const [image, setImage] = useState<string | null>(product?.image ?? null)
-  const [error, setError] = useState('')
-  const [info, setInfo] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [looking, setLooking] = useState(false)
-  const [scan, setScan] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const camRef = useRef<HTMLInputElement>(null)
-  const suggestions = [...new Set([...(segment.productCategories ?? []), ...categories])]
-  const margin = num(f.price) > 0 ? ((num(f.price) - num(f.cost)) / num(f.price)) * 100 : null
-
-  useEffect(() => { if (!product && preset?.barcode) lookup(preset.barcode) }, [])
-
-  async function pickImage(file?: File | null) {
-    if (!file) return
-    try { setImage(await resizeImage(file)) } catch (e) { setError((e as Error).message) }
-  }
-
-  // Busca nome, marca e foto pelo código de barras (bases públicas; no servidor do app)
-  async function lookup(code = f.barcode) {
-    if (!code.trim()) return setError('Informe ou escaneie o código de barras.')
-    setLooking(true)
-    setInfo('')
-    try {
-      const r = await api<{ found: boolean; name?: string; brand?: string; image_url?: string; category?: string; source?: string }>(`/api/products/lookup?code=${encodeURIComponent(code.trim())}`)
-      if (!r.found) setInfo('Não encontramos este código nas bases públicas. Preencha os dados e tire uma foto.')
-      else {
-        setF((x) => ({ ...x, name: x.name || r.name || '', brand: x.brand || r.brand || '', category: x.category || r.category || '' }))
-        if (r.image_url && !image) setImage(r.image_url)
-        setInfo(`Dados encontrados${r.source ? ` em ${r.source}` : ''}. Confira antes de salvar.`)
-      }
-    } catch (e) {
-      setInfo((e as Error).message)
-    } finally {
-      setLooking(false)
-    }
-  }
-
-  function applyMarkup(v: string) {
-    setF((x) => ({ ...x, markup: v, price: num(x.cost) > 0 && v.trim() ? (num(x.cost) * (1 + num(v) / 100)).toFixed(2) : x.price }))
-  }
-
-  async function save() {
-    if (!current) return
-    if (!f.name.trim()) return setError('Informe o nome do produto.')
-    setBusy(true)
-    setError('')
-    const p = {
-      name: f.name.trim(), barcode: f.barcode.trim() || null, sku: f.sku.trim() || null, category: f.category.trim() || null, brand: f.brand.trim() || null,
-      unit: f.unit.trim() || 'un', cost: num(f.cost), price: num(f.price), min_stock: num(f.min_stock), image, attributes: attrs,
-      pack_qty: isPack && !vars.length && num(f.pack) > 0 ? num(f.pack) : null,
-      description: f.description.trim() || null, active: f.active, updated_at: new Date().toISOString(),
-    }
-    const id = product?.id ?? crypto.randomUUID()
-    const { error } = product
-      ? await supabase.from('products').update(p).eq('id', product.id)
-      : await supabase.from('products').insert({ ...p, id, tenant_id: current.tenant.id })
-    if (error) {
-      setBusy(false)
-      return setError(error.message.includes('barcode') ? 'Já existe um produto com este código de barras.' : error.message.includes('sku') ? 'Já existe um produto com este SKU.' : error.message.includes('image') ? 'Imagem inválida ou grande demais.' : 'Não foi possível salvar o produto.')
-    }
-    if (!product && !vars.length && num(f.initial) !== 0) await supabase.rpc('product_initial_stock', { p_tenant: current.tenant.id, p_product: id, p_qty: num(f.initial) })
-    if (vars.length || hadVariants) {
-      const { error: ve } = await supabase.rpc('save_product_variants', {
-        p_parent: id,
-        p_variants: vars.map((v) => ({
-          id: v.id ?? null, label: v.label.trim(), size: v.size.trim() || null, name: v.custom && v.name.trim() ? v.name.trim() : null,
-          price: v.price.trim() ? num(v.price) : num(f.price), cost: v.cost.trim() ? num(v.cost) : num(f.cost),
-          barcode: v.barcode.trim() || null, min_stock: num(v.min), pack_qty: isPack ? num(v.pack) : 0,
-          // estoque: na variação nova é o saldo inicial; na já salva só vai se mudou (vira ajuste no histórico)
-          stock: v.id ? (v.stock.trim() !== '' && Math.abs(num(v.stock) - (v.current ?? 0)) > 0.0005 ? num(v.stock) : null) : num(v.stock), active: true,
-        })),
-      })
-      if (ve) { setBusy(false); return setError(ve.message.replace(/^.*?ERROR:\s*/, '')) }
-      if (isPack && num(boxIn) > 0) {
-        const { error: be } = await supabase.rpc('receive_pack', { p_parent: id, p_boxes: Math.floor(num(boxIn)) })
-        if (be) { setBusy(false); return setError(be.message.replace(/^.*?ERROR:\s*/, '')) }
-      }
-    }
-    setBusy(false)
-    onClose(true)
-  }
-
-  return (
-    <Modal open title={product ? product.name : 'Novo produto'} onClose={() => onClose()} xl>
-      <div className="flex flex-col gap-4">
-        {error && <Alert>{error}</Alert>}
-        {info && <Alert kind="info">{info}</Alert>}
-        <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-4">
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section className="flex min-w-0 flex-col gap-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Produto</p>
-          <div className="flex gap-4">
-            <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200">
-              {image ? <img src={image} alt="Foto do produto" className="h-full w-full object-cover" /> : <Package size={32} className="text-slate-300" />}
-            </div>
-            <div className="flex flex-1 flex-col justify-center gap-2">
-              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => pickImage(e.target.files?.[0])} />
-              <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => pickImage(e.target.files?.[0])} />
-              <div className="grid grid-cols-2 gap-2">
-                <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()} className="px-2 text-sm"><ImagePlus size={16} /> Imagem</Button>
-                <Button type="button" variant="secondary" onClick={() => camRef.current?.click()} className="px-2 text-sm"><Camera size={16} /> Foto</Button>
-              </div>
-              <Button type="button" variant="ghost" onClick={() => lookup()} loading={looking} className="text-sm text-brand-700"><Sparkles size={16} /> Buscar foto e dados pelo código</Button>
-              {image && <button type="button" onClick={() => setImage(null)} className="inline-flex items-center gap-1 self-start text-xs text-red-600 hover:underline"><X size={12} /> Remover imagem</button>}
-            </div>
-          </div>
-          <Field label="Nome do produto *"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={`Ex.: ${examplesOf(segment).product}`} /></Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Código de barras (EAN)">
-              <div className="flex gap-1">
-                <Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} inputMode="numeric" className="font-mono" data-testid="product-barcode" />
-                <Button type="button" variant="secondary" onClick={() => setScan(true)} className="px-3" aria-label="Escanear código"><ScanLine size={16} /></Button>
-                <Button type="button" variant="secondary" onClick={async () => { const c = await newCode(); if (c) setF((x) => ({ ...x, barcode: c })) }} disabled={!!String(f.barcode ?? "").trim()} className="px-3" aria-label="Gerar código automático" title="Gerar código automático (sem repetir)" data-testid="product-gen-code"><Wand2 size={16} /></Button>
-              </div>
-            </Field>
-            <Field label="SKU / referência"><Input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <Field label="Categoria">
-              <Input list="product-categories" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} />
-              <datalist id="product-categories">{suggestions.map((c) => <option key={c} value={c} />)}</datalist>
-            </Field>
-            <Field label="Marca">
-              <Input list="product-brands" value={f.brand} maxLength={80} onChange={(e) => setF({ ...f, brand: e.target.value })} placeholder="Ex.: Nike, Tramontina" data-testid="product-brand" />
-              <datalist id="product-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>
-            </Field>
-            <Field label="Unidade">
-              <Select value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} data-testid="product-unit">
-                {[['un', 'un (unidade)'], ['par', 'par'], ['cx', 'cx (caixa)'], ['pct', 'pct (pacote)'], ['fardo', 'fardo'], ['dz', 'dz (dúzia)'], ['kit', 'kit'], ['kg', 'kg'], ['g', 'g'], ['m', 'm'], ['cm', 'cm'], ['l', 'l'], ['ml', 'ml']].map(([u, l]) => <option key={u} value={u}>{l}</option>)}
-              </Select>
-            </Field>
-          </div>
-            </section>
-            <section className="flex min-w-0 flex-col gap-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Preço e estoque</p>
-          <div className="rounded-xl bg-slate-50 p-3">
-            <p className="mb-2 text-sm font-medium">Preço</p>
-            <div className="grid grid-cols-3 gap-3">
-              <Field label="Custo (R$)"><Input inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></Field>
-              <Field label="Margem (%)"><Input inputMode="decimal" placeholder="Ex.: 100" value={f.markup} onChange={(e) => applyMarkup(e.target.value)} /></Field>
-              <Field label="Preço de venda (R$)"><Input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value, markup: '' })} /></Field>
-            </div>
-            {margin !== null && <p className="mt-2 text-xs text-slate-500">Lucro por unidade: <b>{brl(num(f.price) - num(f.cost))}</b> · {Math.round(margin)}% do preço de venda</p>}
-          </div>
-          {isPack && !vars.length && (
-            <div className="grid grid-cols-2 gap-3 rounded-xl bg-amber-50 p-3" data-testid="pack-box">
-              <Field label={`Unidades na ${f.unit === 'pct' ? 'embalagem' : f.unit === 'fardo' ? 'fardo' : f.unit === 'dz' ? 'dúzia' : 'caixa'} fechada`}><Input inputMode="decimal" value={f.pack} placeholder={f.unit === 'dz' ? '12' : 'Ex.: 12'} onChange={(e) => setF({ ...f, pack: e.target.value })} data-testid="product-pack" /></Field>
-              <p className="self-end pb-2 text-xs text-amber-900">{num(f.pack) > 0 ? <>1 {f.unit} = {qtyFmt(num(f.pack))} un{num(f.price) > 0 ? <> · sai a <b>{brl(num(f.price) / num(f.pack))}</b> a unidade</> : null}{product ? <> · em estoque: {qtyFmt(product.stock_qty)} {f.unit} = {qtyFmt(Number(product.stock_qty) * num(f.pack))} un</> : null}</> : 'O estoque e a venda continuam contados em ' + f.unit + '.'}</p>
-            </div>
-          )}
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={vars.length ? 'Alerta do total (todas as variações)' : 'Estoque mínimo (alerta)'}><Input inputMode="decimal" value={f.min_stock} onChange={(e) => setF({ ...f, min_stock: e.target.value })} /></Field>
-            {vars.length ? (
-              <Field label="Estoque"><Input value={`${qtyFmt(vars.reduce((t, v) => t + (v.stock.trim() !== '' ? num(v.stock) : v.current ?? 0), 0))} ${isPack ? 'un' : f.unit} nas variações`} disabled data-testid="variants-total" /></Field>
-            ) : product ? (
-              <Field label="Saldo atual"><Input value={`${qtyFmt(product.stock_qty)} ${product.unit}`} disabled /></Field>
-            ) : (
-              <Field label="Quantidade inicial"><Input inputMode="decimal" value={f.initial} onChange={(e) => setF({ ...f, initial: e.target.value })} /></Field>
-            )}
-          </div>
-            </section>
-          </div>
-          <div className="rounded-xl border border-slate-200 p-3" data-testid="variants-box">
-            <p className="text-sm font-medium">Variações <span className="font-normal text-slate-500">(cor, tamanho, voltagem…){vars.length ? ` · ${vars.length}` : ''}</span></p>
-            <p className="mb-2 text-xs text-slate-500">Cada variação tem nome, tamanho, preço, código de barras, estoque e alerta próprios. Preço em branco usa o preço do produto.{isPack ? '' : ' Para vender a caixa fechada com as variações dentro, escolha a unidade "cx (caixa)".'}</p>
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {VARIANT_PRESETS.map(([l, ls]) => <button key={l} type="button" onClick={() => addVars(ls)} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium hover:bg-slate-200" data-testid={`vp-${ls[0]}`}>+ {l}</button>)}
-            </div>
-            <div className="mb-2 flex gap-2">
-              <Input value={varText} onChange={(e) => setVarText(e.target.value)} placeholder="Ou digite separado por vírgula: Azul, Preto, Branco" data-testid="variant-text"
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addVars(varText.split(',')); setVarText('') } }} />
-              <Button type="button" variant="secondary" onClick={() => { addVars(varText.split(',')); setVarText('') }} data-testid="variant-add"><Plus size={16} /> Adicionar</Button>
-            </div>
-            {isPack && vars.length > 0 && (
-              <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="pack-info">
-                <b>Caixa fechada:</b> informe em "Na caixa" quantas peças de cada variação vêm na caixa{boxPieces > 0 ? ` (hoje: ${qtyFmt(boxPieces)} peças por caixa)` : ''}.
-                Bipar o código do produto principal{f.barcode ? ` (${f.barcode})` : ''} no caixa vende a caixa inteira{num(f.price) > 0 ? ` por ${brl(num(f.price))}` : ''}.
-              </p>
-            )}
-            {vars.some((v) => !v.barcode.trim()) && (
-              <button type="button" onClick={genVarCodes} className="mb-2 inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline" data-testid="variants-gen-codes"><Wand2 size={15} /> Gerar código de barras para as variações sem código</button>
-            )}
-            {vars.length > 0 && (
-              <div className="flex flex-col gap-2" data-testid="variants-table">
-                {vars.map((v) => (
-                  <div key={v.key} className="rounded-lg border border-slate-200 bg-white p-2.5" data-testid="variant-row">
-                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)_auto] items-end gap-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
-                      <Field label="Variação (nome, cor)"><Input value={v.label} maxLength={60} onChange={(e) => updVar(v.key, { label: e.target.value })} aria-label="Nome da variação" data-testid="variant-label" /></Field>
-                      <Field label="Tamanho"><Input value={v.size} maxLength={20} placeholder="Ex.: M, 42" onChange={(e) => updVar(v.key, { size: e.target.value })} aria-label={`Tamanho ${v.label}`} data-testid="variant-size" /></Field>
-                      <button type="button" onClick={() => setVars((vs) => vs.filter((x) => x.key !== v.key))} className="mb-1 rounded p-2 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Remover ${v.label}`}><X size={16} /></button>
-                    </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                      <Field label="Preço (R$)"><Input inputMode="decimal" value={v.price} placeholder={f.price || '0'} onChange={(e) => updVar(v.key, { price: e.target.value })} aria-label={`Preço ${v.label}`} data-testid="variant-price" /></Field>
-                      <Field label="Custo (R$)"><Input inputMode="decimal" value={v.cost} placeholder={f.cost || '0'} onChange={(e) => updVar(v.key, { cost: e.target.value })} aria-label={`Custo ${v.label}`} /></Field>
-                      <div className="col-span-2 sm:col-span-1 lg:col-span-1"><Field label="Código de barras"><div className="flex gap-1"><Input value={v.barcode} onChange={(e) => updVar(v.key, { barcode: e.target.value })} className="min-w-0 font-mono" inputMode="numeric" aria-label={`Código de barras ${v.label}`} data-testid="variant-barcode" />{!v.barcode.trim() && <Button type="button" variant="secondary" className="shrink-0 px-2.5" onClick={async () => { const c = await newCode(); if (c) updVar(v.key, { barcode: c }) }} aria-label={`Gerar código ${v.label}`} title="Gerar código automático" data-testid="variant-gen-code"><Wand2 size={15} /></Button>}</div></Field></div>
-                      <Field label={v.id ? `Estoque (${isPack ? 'un' : f.unit})` : `Qtd. inicial (${isPack ? 'un' : f.unit})`}><Input inputMode="decimal" value={v.stock} placeholder="0" onChange={(e) => updVar(v.key, { stock: e.target.value })} aria-label={`Estoque ${v.label}`} data-testid="variant-stock" /></Field>
-                      <Field label="Alerta abaixo de"><Input inputMode="decimal" value={v.min} placeholder="0" onChange={(e) => updVar(v.key, { min: e.target.value })} aria-label={`Estoque mínimo ${v.label}`} data-testid="variant-min" /></Field>
-                      {isPack && <Field label="Na caixa (peças)"><Input inputMode="decimal" value={v.pack} placeholder="0" onChange={(e) => updVar(v.key, { pack: e.target.value })} aria-label={`Peças de ${v.label} na caixa`} data-testid="variant-pack" /></Field>}
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-                      {v.custom ? (
-                        <><span>Nome próprio:</span><Input value={v.name} maxLength={200} onChange={(e) => updVar(v.key, { name: e.target.value })} className="h-8 min-w-[180px] flex-1 py-1 text-xs" aria-label={`Nome próprio ${v.label}`} data-testid="variant-name" />
-                          <button type="button" className="text-brand-600 hover:underline" onClick={() => updVar(v.key, { custom: false, name: '' })}>usar o automático</button></>
-                      ) : (
-                        <><span>Aparece como <b className="text-slate-700">{autoName(v)}</b></span>
-                          <button type="button" className="text-brand-600 hover:underline" onClick={() => updVar(v.key, { custom: true, name: autoName(v) })} data-testid="variant-name-custom">dar outro nome</button></>
-                      )}
-                      {v.id && v.stock.trim() !== '' && Math.abs(num(v.stock) - (v.current ?? 0)) > 0.0005 && <span className="text-amber-700">· estoque {qtyFmt(v.current ?? 0)} → {qtyFmt(num(v.stock))} (fica no histórico)</span>}
-                    </div>
-                  </div>
-                ))}
-                {product && <p className="text-xs text-slate-500">Variação removida fica inativa (as vendas antigas continuam).</p>}
-              </div>
-            )}
-          </div>
-          {isPack && vars.length > 0 && (
-            <div className="grid grid-cols-2 gap-3 rounded-xl bg-amber-50 p-3" data-testid="pack-box">
-              <Field label="Dar entrada de caixas fechadas"><Input inputMode="numeric" value={boxIn} placeholder="0" onChange={(e) => setBoxIn(e.target.value.replace(/\D/g, ''))} data-testid="box-in" /></Field>
-              <p className="self-end pb-2 text-xs text-amber-900">{num(boxIn) > 0 && boxPieces > 0 ? <>Ao salvar entram {qtyFmt(num(boxIn) * boxPieces)} peças: {vars.filter((v) => num(v.pack) > 0).map((v) => `${qtyFmt(num(boxIn) * num(v.pack))} ${v.label}${v.size ? ` ${v.size}` : ''}`).join(', ')}.</> : 'Cada caixa soma no estoque de cada variação a quantidade "Na caixa".'}</p>
-            </div>
-          )}
-          {(segment.productFields?.length ?? 0) > 0 && (
-            <div>
-              <p className="mb-2 text-sm font-medium">Detalhes ({segment.label.toLowerCase()})</p>
-              <DynamicFields fields={segment.productFields!} value={attrs} onChange={setAttrs} />
-            </div>
-          )}
-          <Field label="Descrição"><Textarea rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} className="h-5 w-5" /> Produto ativo</label>
-        </fieldset>
-        {product && <p className="text-xs text-slate-500">O saldo muda por entrada, saída ou ajuste (menu ⋯ do produto), para manter o histórico.</p>}
-        {!readOnly && <Button onClick={save} loading={busy}>Salvar produto</Button>}
-      </div>
-      {scan && <BarcodeScanner onCode={(c) => { setF((x) => ({ ...x, barcode: c })); setScan(false); if (!product) lookup(c) }} onClose={() => setScan(false)} />}
-    </Modal>
-  )
-}
-
-function MoveModal({ product, kind, onClose }: { product: Product; kind: 'in' | 'out' | 'adjust'; onClose: (changed?: boolean) => void }) {
+export function MoveModal({ product, kind, onClose }: { product: Product; kind: 'in' | 'out' | 'adjust'; onClose: (changed?: boolean) => void }) {
   const { current } = useAuth()
   const [qty, setQty] = useState(kind === 'adjust' ? String(product.stock_qty) : '1')
   const [cost, setCost] = useState(kind === 'in' ? String(product.cost || '') : '')
@@ -645,7 +358,7 @@ function MoveModal({ product, kind, onClose }: { product: Product; kind: 'in' | 
   )
 }
 
-function HistoryModal({ product, onClose }: { product: Product; onClose: () => void }) {
+export function HistoryModal({ product, onClose }: { product: Product; onClose: () => void }) {
   const [rows, setRows] = useState<Movement[] | null>(null)
   useEffect(() => {
     supabase.from('stock_movements').select('id, kind, qty, unit_cost, reason, balance, created_at').eq('product_id', product.id).order('created_at', { ascending: false }).limit(200)

@@ -31,6 +31,7 @@ import Integrations from './pages/Integrations'
 import Receivables from './pages/Receivables'
 import Suggestions from './pages/Suggestions'
 import Labels from './pages/Labels'
+import ProductForm from './pages/ProductForm'
 import { CashPage, FinanceResultPage, SalesReportPage, SoldItemsPage } from './pages/FinancePages'
 import ServicePlans from './pages/ServicePlans'
 import Stock from './pages/Stock'
@@ -157,6 +158,7 @@ export function mount() {
             <Route path="metas" element={<RequirePerm perm="goals"><Goals /></RequirePerm>} />
             <Route path="estoque" element={<RequireModule module="stock"><StockHub /></RequireModule>} />
             <Route path="estoque/produtos" element={<RequireModule module="stock"><Stock /></RequireModule>} />
+            <Route path="estoque/produtos/:id" element={<RequireModule module="stock"><ProductForm /></RequireModule>} />
             <Route path="estoque/etiquetas" element={<RequireModule module="stock"><Labels /></RequireModule>} />
             <Route path="empresa/planos-clientes" element={<RequireModule module="contracts"><ServicePlans /></RequireModule>} />
             <Route path="ordens" element={<Moved to="/clientes/ordens" />} />

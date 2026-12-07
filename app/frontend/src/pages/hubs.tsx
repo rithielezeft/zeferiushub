@@ -114,7 +114,7 @@ export function StockHub() {
       subtitle="Produtos, etiquetas, compras e o que está acabando"
       tiles={[
         { to: '/estoque/produtos', label: 'Produtos', desc: 'Lista, variações, entradas, saídas e histórico', icon: Package, access: a, hotkey: 'F10' },
-        { to: '/estoque/produtos?novo=1', label: 'Cadastrar produto', desc: 'Novo produto com foto, preço, código e variações', icon: PackagePlus, access: edit },
+        { to: '/estoque/produtos/novo', label: 'Cadastrar produto', desc: 'Novo produto com foto, preço, código e variações', icon: PackagePlus, access: edit },
         { to: '/estoque/etiquetas', label: 'Etiquetas', desc: 'Código de barras e preço: rolo, Pimaco e gôndola', icon: Tag, access: a },
         { to: '/estoque/compras', label: 'Compras', desc: 'Pedidos aos fornecedores e recebimento', icon: Truck, access: a },
         { to: '/estoque/produtos?filtro=baixo', label: 'Estoque baixo', desc: 'Produtos e variações abaixo do alerta', icon: AlertTriangle, access: a },

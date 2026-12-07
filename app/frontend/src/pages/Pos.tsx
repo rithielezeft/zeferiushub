@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDownCircle, ArrowUpCircle, Banknote, BarChart3, CheckCircle2, Loader2, Settings2, Camera, CreditCard, FileDown, History, Lock, Minus, Package, Plus, Printer, QrCode,
-  Receipt, ScanLine, Search, ShoppingCart, Ticket, Trash2, Undo2, UserRound, Wallet, X, CircleHelp, Hash, Percent, Keyboard,
+  Receipt, ScanLine, Search, ShoppingCart, Ticket, Trash2, Undo2, UserRound, Wallet, X, CircleHelp, Hash, Percent, Keyboard, Star,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
@@ -274,6 +274,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     return true
   }
 
+  const favs = useMemo(() => (products ?? []).filter((p) => p.active && p.favorite && (!parentIds.has(p.id) || boxOf.has(p.id))).slice(0, 12), [products, parentIds, boxOf])
   const findByCode = useCallback((code: string) => {
     const c = code.trim()
     return products?.find((p) => p.active && (p.barcode === c || p.sku === c || productCode(p.number) === c.toUpperCase()))
@@ -556,6 +557,21 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
             {cameraAvailable() && <Button variant="secondary" onClick={() => setCamera(true)} aria-label="Ler com a câmera"><Camera size={18} /></Button>}
             <Button variant="secondary" onClick={() => setAvulso(true)} aria-label="Item avulso"><Plus size={18} /></Button>
           </div>
+          {favs.length > 0 && (
+            <div className="mt-3" data-testid="pos-favorites">
+              <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-amber-600"><Star size={12} className="fill-amber-400" /> Favoritos</p>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-6">
+                {favs.map((p) => (
+                  <button key={p.id} type="button" onClick={() => { if (boxOf.has(p.id)) addBox(p); else { add(p); beep(true) } searchRef.current?.focus() }} data-testid="pos-fav"
+                    className="flex flex-col items-center gap-1 rounded-xl border border-amber-200 bg-amber-50/60 p-2 text-center transition hover:-translate-y-0.5 hover:bg-amber-50 hover:shadow">
+                    {p.image ? <img src={p.image} alt="" className="h-10 w-10 rounded-lg object-cover" /> : <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-white text-amber-500"><Package size={18} /></span>}
+                    <span className="line-clamp-2 text-[11px] font-medium leading-tight text-slate-700">{p.name}</span>
+                    <span className="text-xs font-bold text-slate-900">{brl(Number(p.price))}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="mt-2 flex items-center gap-1 text-xs text-slate-500"><ScanLine size={14} /> Leitor USB/Bluetooth funciona direto nesta tela. Enter adiciona; <b className="font-mono">3*</b> antes do código vende 3.</p>
 
           {cart.length === 0 ? (
