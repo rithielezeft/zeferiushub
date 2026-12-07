@@ -64,6 +64,10 @@ export default function TeamChat({ switcher, height }: { switcher: ReactNode; he
     ['Canais', shown.filter((t) => t.kind === 'general' || t.kind === 'sector')],
     ['Conversas', shown.filter((t) => t.kind === 'direct' || t.kind === 'group')],
   ]
+  // pessoas da empresa que ainda não têm conversa direta comigo: um toque abre a conversa
+  const withDirect = new Set((threads ?? []).filter((t) => t.kind === 'direct').flatMap((t) => t.members ?? []))
+  const others = [...people.values()].filter((p) => p.id !== me && !withDirect.has(p.id) && (!q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase())))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
   const open = threads?.find((t) => t.id === openId) ?? null
   const unread = (threads ?? []).reduce((s, t) => s + t.unread, 0)
 
@@ -98,7 +102,7 @@ export default function TeamChat({ switcher, height }: { switcher: ReactNode; he
             {!threads ? <Spinner /> : groups.map(([label, list]) => (
               <div key={label}>
                 <p className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</p>
-                {list.length === 0 && label === 'Conversas' && <p className="px-3 pb-3 text-xs text-slate-500">Toque em <b>Nova conversa</b> para falar com alguém da equipe.</p>}
+                {list.length === 0 && label === 'Conversas' && <p className="px-3 pb-2 text-xs text-slate-500">Escolha uma pessoa abaixo para conversar.</p>}
                 {list.map((t) => {
                   const other = t.kind === 'direct' ? people.get((t.members ?? []).find((u) => u !== me) ?? '') : undefined
                   return (
@@ -118,6 +122,19 @@ export default function TeamChat({ switcher, height }: { switcher: ReactNode; he
                 })}
               </div>
             ))}
+            {threads && (
+              <div data-testid="team-people">
+                <p className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wide text-slate-400">Pessoas da empresa</p>
+                {others.length === 0 && people.size <= 1 && <p className="px-3 pb-3 text-xs text-slate-500">Você ainda é a única pessoa da empresa. Cadastre os usuários em <b>Empresa › Equipe</b> para conversar com eles aqui.</p>}
+                {others.map((p) => (
+                  <button key={p.id} onClick={() => startDirect(p.id)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-slate-50" data-testid="team-people-item">
+                    <Avatar src={p.avatar} name={p.name} size={36} />
+                    <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{p.name}</span><span className="block truncate text-xs text-slate-500">{p.sector ?? 'Toque para conversar'}</span></span>
+                    <MessageSquarePlus size={15} className="shrink-0 text-slate-400" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </aside>
         <section className={`${openId ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col`}>
