@@ -33,7 +33,7 @@ function rangeOf(p: Preset, custom: { from: string; to: string }): [string, stri
 }
 
 /** Relatório de vendas do caixa: o que mais vende, quem vende, em que horário e o ticket médio. */
-export default function SalesReport() {
+export default function SalesReport({ embedded = false }: { embedded?: boolean } = {}) {
   const { current } = useAuth()
   const [preset, setPreset] = useState<Preset>('month')
   const [custom, setCustom] = useState(() => ({ from: localDate().slice(0, 8) + '01', to: localDate() }))
@@ -64,8 +64,8 @@ export default function SalesReport() {
 
   return (
     <>
-      <PageHeader title="Relatório de vendas" subtitle="O que mais vende, quem vende e em que horário"
-        action={<Link to="/vendas" className="inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline"><ArrowLeft size={16} /> Frente de caixa</Link>} />
+      {!embedded && <PageHeader title="Relatório de vendas" subtitle="O que mais vende, quem vende e em que horário"
+        action={<Link to="/vendas" className="inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline"><ArrowLeft size={16} /> Frente de caixa</Link>} />}
       <div className="mb-4 flex flex-wrap items-end gap-2">
         <Field label="Período">
           <Select value={preset} onChange={(e) => setPreset(e.target.value as Preset)} data-testid="sr-preset">

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Building2, Calendar, ChevronDown, CircleHelp, LayoutDashboard, Lightbulb, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
+  BarChart3, Building2, Calendar, ChevronDown, CircleHelp, LayoutDashboard, Lightbulb, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import type { Module } from '../lib/supabase'
@@ -31,7 +31,10 @@ const NAV: Item[] = [
   { to: '/financeiro', label: 'Financeiro', icon: Wallet, module: 'finance' },
   { to: '/atendimento', label: 'Atendimento', icon: MessagesSquare, module: 'chat' },
   { to: '/empresa', label: 'Empresa', icon: Building2 },
+  { to: '/relatorio-vendas', label: 'Vendas e relatórios', icon: BarChart3, module: 'sales' },
 ]
+// "Vendas e relatórios" fica logo depois da Frente de caixa
+const NAV_DEFAULT = [...NAV.slice(0, 6), NAV[9], ...NAV.slice(6, 9)]
 
 export default function Layout() {
   const { profile, current, memberships, selectTenant, access, isFree, isPlatformAdmin, signOut, segment, perm, can } = useAuth()
@@ -47,7 +50,7 @@ export default function Layout() {
   const counts = useChatCounts(current?.tenant.id, chatOn)
   const wide = location.pathname.startsWith('/atendimento')
 
-  const nav = segment.retail ? [NAV[0], NAV[5], NAV[4], ...NAV.filter((_, i) => ![0, 3, 4, 5].includes(i))] : NAV
+  const nav = segment.retail ? [NAV[0], NAV[5], NAV[9], NAV[4], ...NAV.filter((_, i) => ![0, 3, 4, 5, 9].includes(i))] : NAV_DEFAULT
   // "Minha agenda" só aparece no menu para quem foi cadastrado como técnico
   const isTech = !!current?.is_technician
   const items = nav.filter((i) => (!i.techOnly || isTech) && (!i.module || access(i.module) !== 'none') && (!i.anyOf || i.anyOf.some((m) => access(m) !== 'none')))
@@ -82,10 +85,6 @@ export default function Layout() {
       { to: '/estoque/etiquetas', label: 'Etiquetas', show: ok('stock') },
       { to: '/estoque/compras', label: 'Compras', show: ok('stock') },
     ],
-    '/vendas': [
-      { to: '/vendas/vendidos', label: 'Produtos vendidos', show: ok('sales') },
-      { to: '/vendas/relatorio', label: 'Relatório de vendas', show: ok('sales') && perm('reports') !== 'none' },
-    ],
     '/empresa': [
       { to: '/empresa/dados', label: 'Dados da empresa', show: perm('company') !== 'none' },
       { to: '/empresa/equipe', label: 'Equipe', show: admin },
@@ -96,7 +95,7 @@ export default function Layout() {
       { to: '/empresa/paginas', label: 'Páginas e ramos', show: admin },
     ],
   }
-  const MAIN = segment.retail ? ['/', '/vendas', '/estoque', '/clientes', '/atendimento'] : ['/', '/clientes', '/agenda', '/tecnico', '/atendimento']
+  const MAIN = segment.retail ? ['/', '/vendas', '/relatorio-vendas', '/estoque', '/clientes', '/atendimento'] : ['/', '/clientes', '/agenda', '/tecnico', '/atendimento']
   const groups = [
     { title: 'Principal', list: items.filter((i) => MAIN.includes(i.to)) },
     { title: 'Gestão', list: items.filter((i) => !MAIN.includes(i.to)) },

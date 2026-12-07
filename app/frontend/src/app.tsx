@@ -29,10 +29,9 @@ import Reports from './pages/Reports'
 import OrderTypes from './pages/OrderTypes'
 import Integrations from './pages/Integrations'
 import Receivables from './pages/Receivables'
-import SalesReport from './pages/SalesReport'
 import Suggestions from './pages/Suggestions'
 import Labels from './pages/Labels'
-import SoldItemsPage from './pages/SoldItemsPage'
+import SalesHub from './pages/SalesHub'
 import ServicePlans from './pages/ServicePlans'
 import Stock from './pages/Stock'
 import Pos from './pages/Pos'
@@ -140,8 +139,9 @@ export function mount() {
             <Route path="empresa/tipos" element={<RequirePerm perm="order_types" min="edit"><OrderTypes /></RequirePerm>} />
             <Route path="empresa/recebimentos" element={<RequireModule module="finance"><Receivables /></RequireModule>} />
             <Route path="vendas" element={<RequireModule module="sales"><Pos /></RequireModule>} />
-            <Route path="vendas/relatorio" element={<RequireModule module="sales"><RequirePerm perm="reports"><SalesReport /></RequirePerm></RequireModule>} />
-            <Route path="vendas/vendidos" element={<RequireModule module="sales"><SoldItemsPage /></RequireModule>} />
+            <Route path="relatorio-vendas" element={<RequireModule module="sales"><SalesHub /></RequireModule>} />
+            <Route path="vendas/relatorio" element={<Navigate to="/relatorio-vendas?aba=relatorio" replace />} />
+            <Route path="vendas/vendidos" element={<Navigate to="/relatorio-vendas" replace />} />
             <Route path="estoque/compras" element={<RequireModule module="stock"><Purchases /></RequireModule>} />
             <Route path="metas" element={<RequirePerm perm="goals"><Goals /></RequirePerm>} />
             <Route path="estoque" element={<RequireModule module="stock"><Stock /></RequireModule>} />

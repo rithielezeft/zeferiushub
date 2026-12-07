@@ -473,10 +473,8 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setModal('history')} data-testid="pos-history"><History size={16} /> Vendas e devoluções</Button>
-            <Link to="/vendas/vendidos" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium hover:bg-slate-50" data-testid="pos-sold"><Package size={16} /> Produtos vendidos</Link>
             <Button variant="secondary" onClick={() => setModal('credits')} data-testid="pos-credits"><Ticket size={16} /> Vales</Button>
             {can('owner', 'admin') && <Button variant="secondary" onClick={() => setPosCfg(true)} data-testid="pos-settings-open"><Settings2 size={16} /> Maquininhas e cupom</Button>}
-            {perm('reports') !== 'none' && <Link to="/vendas/relatorio" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium hover:bg-slate-50" data-testid="pos-report"><BarChart3 size={16} /> Relatório</Link>}
             <Button variant="secondary" onClick={() => setModal('move')}><ArrowDownCircle size={16} /> Sangria / suprimento</Button>
             <Button variant="secondary" onClick={() => setModal('close')} data-testid="pos-close-open"><Lock size={16} /> Fechar caixa</Button>
           </div>
