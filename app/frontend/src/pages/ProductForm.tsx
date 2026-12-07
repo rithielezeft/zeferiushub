@@ -96,6 +96,9 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
     setF((x) => ({ ...x, pricing: pr.margin || pr.tax || pr.card || pr.other ? pr : null }))
   }
   const [varText, setVarText] = useState('')
+  // divide as peças da caixa igualmente entre as variações até a pessoa mexer em "Na caixa"
+  const [bpText, setBpText] = useState<string | null>(null)
+  const [autoSplit, setAutoSplit] = useState(() => !vars.some((v) => v.pack.trim()))
   const [error, setError] = useState('')
   const [info, setInfo] = useState(duplicate ? 'Cópia do produto: confira o nome e salve. Código de barras, código interno e estoque não são copiados.' : '')
   const [ok, setOk] = useState(notice ?? '')
@@ -156,7 +159,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
   const autoCost = packVars ? r2(vars.reduce((t, v) => t + num(v.pack) * (v.cost.trim() ? num(v.cost) : 0), 0)) : 0
   const autoPrice = packVars ? r2(vars.reduce((t, v) => t + num(v.pack) * piecePrice(v), 0)) : 0
   const boxCost = packVars ? (f.cost.trim() ? num(f.cost) : autoCost) : num(f.cost)
-  const boxPrice = packVars ? (f.price.trim() ? num(f.price) : autoPrice) : num(f.price)
+  const boxPrice = packVars ? autoPrice : num(f.price)
   const profit = boxPrice - boxCost
   const margin = boxPrice > 0 ? (profit / boxPrice) * 100 : 0
   const money = (n: number) => (n ? r2(n).toFixed(2).replace('.', ',') : '')
@@ -184,9 +187,17 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
     if (!pc) return
     setVars((vs) => vs.map((v) => { const sg = suggest(pieceCost(v)); return sg ? { ...v, price: money(sg) } : v }))
   }
+  /** novo preço da caixa com variações: reparte entre as peças na mesma proporção (o caixa cobra a soma das peças) */
+  function setBoxPriceTo(target: number) {
+    const ps = vars.map((v) => piecePrice(v))
+    const total = vars.reduce((t, v, i) => t + num(v.pack) * ps[i], 0)
+    if (total > 0 && target > 0) setVars((vs) => vs.map((v, i) => ({ ...v, price: money(ps[i] * (target / total)) })))
+    else setVars((vs) => vs.map((v) => ({ ...v, price: '' })))
+    setF((x) => ({ ...x, price: money(target) }))
+  }
   function applyMainSuggested() {
     if (!pc) return
-    if (packVars) { setF((x) => ({ ...x, price: '' })); applySuggested() } else if (sugMain) setF((x) => ({ ...x, price: money(sugMain) }))
+    if (packVars) { setF((x) => ({ ...x, price: money(autoPriceSuggested) })); applySuggested() } else if (sugMain) setF((x) => ({ ...x, price: money(sugMain) }))
   }
   function splitEven() {
     const total = Math.floor(perBox), n = vars.length
@@ -194,16 +205,31 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
     const base = Math.floor(total / n), rest = total % n
     setVars((vs) => vs.map((v, i) => ({ ...v, pack: String(base + (i < rest ? 1 : 0)) })))
   }
-  const stockNow = vars.length ? vars.reduce((t, v) => t + (v.stock.trim() !== '' ? num(v.stock) : v.current ?? 0), 0) : product ? Number(product.stock_qty) : num(f.initial)
+  // estoque das variações: o que foi digitado, ou o atual + as caixas que entram (caixas × peças da variação)
+  const boxesIn = packVars ? Math.floor(num(f.initial)) : 0
+  const autoStock = (v: VarRow) => (v.current ?? 0) + boxesIn * num(v.pack)
+  const stockOf = (v: VarRow) => (v.stock.trim() !== '' ? num(v.stock) : autoStock(v))
+  const manualStock = vars.some((v) => v.stock.trim() !== '')
+  const stockNow = vars.length ? vars.reduce((t, v) => t + stockOf(v), 0) : product ? Number(product.stock_qty) : num(f.initial)
+  const expectedPieces = !product && packVars && boxesIn > 0 && perBox > 0 ? boxesIn * perBox : 0
   const named = !!f.name.trim()
   const autoName = (v: VarRow) => `${(f.name || 'Produto').trim()} - ${v.label.trim()}${v.size.trim() ? ` ${v.size.trim()}` : ''}`
   const addVars = (labels: string[]) => setVars((vs) => {
     const have = new Set(vs.map((v) => `${v.label.trim().toLowerCase()}|${v.size.trim().toLowerCase()}`))
     const fresh: string[] = []
     for (const l of labels.map((x) => x.trim())) if (l && !have.has(`${l.toLowerCase()}|`)) { have.add(`${l.toLowerCase()}|`); fresh.push(l) }
-    return [...vs, ...fresh.map((l) => ({ key: rid(), label: l, size: '', name: '', price: '', cost: '', barcode: '', stock: '', min: '', pack: '' }))]
+    // a variação nova já entra com custo e preço de verdade, pelo que foi configurado nas etapas anteriores
+    const c = isPack ? (perBox > 0 ? num(f.cost) / perBox : 0) : num(f.cost)
+    const pr = f.price.trim() ? (isPack ? (perBox > 0 ? num(f.price) / perBox : 0) : num(f.price)) : suggest(c)
+    return [...vs, ...fresh.map((l) => ({ key: rid(), label: l, size: '', name: '', price: money(pr), cost: money(c), barcode: '', stock: '', min: '', pack: '' }))]
   })
   const updVar = (k: string, v: Partial<VarRow>) => setVars((vs) => vs.map((x) => (x.key === k ? { ...x, ...v } : x)))
+  useEffect(() => {
+    if (!autoSplit || !isPack || !perBox || !vars.length) return
+    const n = vars.length, base = Math.floor(perBox / n), rest = Math.floor(perBox) % n
+    const want = vars.map((_, i) => String(base + (i < rest ? 1 : 0)))
+    if (vars.some((v, i) => v.pack !== want[i])) setVars((vs) => vs.map((v, i) => ({ ...v, pack: want[i] ?? v.pack })))
+  }, [autoSplit, isPack, perBox, vars.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function newCode(): Promise<string | null> {
     if (!current) return null
@@ -277,13 +303,20 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
           id: v.id ?? null, label: v.label.trim(), size: v.size.trim() || null, name: v.custom && v.name.trim() ? v.name.trim() : null,
           price: r2(piecePrice(v)), cost: r2(pieceCost(v)),
           barcode: v.barcode.trim() || null, min_stock: num(v.min), pack_qty: isPack ? num(v.pack) : 0,
-          stock: v.id ? (v.stock.trim() !== '' && Math.abs(num(v.stock) - (v.current ?? 0)) > 0.0005 ? num(v.stock) : null) : num(v.stock), active: true,
+          // estoque digitado vale como total; sem digitar, a entrada das caixas é feita abaixo (receive_pack)
+          stock: v.id ? (v.stock.trim() !== '' ? (Math.abs(num(v.stock) - (v.current ?? 0)) > 0.0005 ? num(v.stock) : null) : manualStock && boxesIn * num(v.pack) > 0 ? autoStock(v) : null)
+            : v.stock.trim() !== '' ? num(v.stock) : manualStock ? autoStock(v) : 0, active: true,
         })),
       })
       if (ve) { setBusy(false); setTab('variacoes'); return setError(ve.message.replace(/^.*?ERROR:\s*/, '')) }
-      if (isPack && num(f.initial) > 0) {
-        const { error: be } = await supabase.rpc('receive_pack', { p_parent: pid, p_boxes: Math.floor(num(f.initial)), p_finance: boxFin, p_paid: boxFin && boxPaid })
+      if (isPack && boxesIn > 0 && !manualStock) {
+        const { error: be } = await supabase.rpc('receive_pack', { p_parent: pid, p_boxes: boxesIn, p_finance: boxFin, p_paid: boxFin && boxPaid })
         if (be) { setBusy(false); return setError(be.message.replace(/^.*?ERROR:\s*/, '')) }
+      } else if (isPack && boxesIn > 0 && boxFin && boxCost > 0 && access('finance') === 'edit') {
+        await supabase.from('financial_entries').insert({
+          tenant_id: current.tenant.id, type: 'payable', description: `Compra de ${boxesIn} ${boxesIn > 1 ? boxPlural : boxWord}: ${f.name.trim()}`.slice(0, 200),
+          amount: r2(boxCost * boxesIn), due_date: new Date().toISOString().slice(0, 10), paid_at: boxPaid ? new Date().toISOString() : null, category: 'Compras de mercadoria',
+        })
       }
     }
     setF((x) => ({ ...x, initial: '' }))
@@ -574,10 +607,12 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                 <div className="grid gap-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200 sm:grid-cols-2">
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <Label text={packVars ? `Preço da ${boxWord} fechada (R$)` : isPack ? `Preço da ${boxWord} (R$)` : 'Preço de venda (R$)'} help={packVars ? `Opcional. Vazio = soma do preço das peças. Preenchido, cada peça sem preço sai pela parte da ${boxWord}.` : 'Quanto o cliente paga.'} />
+                      <Label text={packVars ? `Preço da ${boxWord} fechada (R$)` : isPack ? `Preço da ${boxWord} (R$)` : 'Preço de venda (R$)'} help={packVars ? `É a soma do preço das peças (o que o caixa cobra pela ${boxWord}). Ao mudar aqui, o preço de cada peça muda na mesma proporção.` : 'Quanto o cliente paga.'} />
                       <span className="rounded-full bg-emerald-100 px-2 text-[10px] font-semibold text-emerald-700">Venda</span>
                     </div>
-                    <Input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={packVars && autoPrice ? `${money(autoPrice)} (soma)` : sugMain ? money(sugMain) : '0,00'} className="text-right text-lg font-semibold" aria-label="Preço de venda (R$)" data-testid="product-price" />
+                    <Input inputMode="decimal" value={packVars ? bpText ?? money(boxPrice) : f.price} placeholder={sugMain ? money(sugMain) : '0,00'}
+                      onFocus={() => packVars && setBpText(money(boxPrice))} onChange={(e) => (packVars ? setBpText(e.target.value) : setF({ ...f, price: e.target.value }))}
+                      onBlur={() => { if (packVars && bpText !== null) { if (Math.abs(num(bpText) - boxPrice) > 0.004) setBoxPriceTo(num(bpText)); setBpText(null) } }} className="text-right text-lg font-semibold" aria-label="Preço de venda (R$)" data-testid="product-price" />
                     <GapBadge g={mainGap} />
                     {isPack && !packVars && perBox > 0 && boxPrice > 0 && <p className="mt-1 text-xs text-slate-500" data-testid="pack-unit-info">Sai a <b>{brl(boxPrice / perBox)}</b> a peça</p>}
                   </div>
@@ -610,7 +645,9 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                         <Input inputMode="decimal" value={f.min_stock} onChange={(e) => setF({ ...f, min_stock: e.target.value })} placeholder="0" aria-label="Estoque mínimo" data-testid="product-min" />
                       </div>
                     </div>
-                    {isPack && num(f.initial) > 0 && boxPieces > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="stock-incoming">Ao salvar entram mais {qtyFmt(num(f.initial))} {boxWord}(s): {vars.filter((v) => num(v.pack) > 0).map((v) => `${qtyFmt(num(f.initial) * num(v.pack))} ${v.label}${v.size ? ` ${v.size}` : ''}`).join(', ')}.</p>}
+                    {perBox > 0 && boxPieces > 0 && perBox !== boxPieces && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-800 ring-1 ring-red-200" data-testid="stock-pack-mismatch">As variações somam {qtyFmt(boxPieces)} peças por {boxWord}, mas você informou {qtyFmt(perBox)} peças em cada {boxWord}. Confira em Variações › Na {boxWord}.</p>}
+                    {expectedPieces > 0 && Math.abs(stockNow - expectedPieces) > 0.0005 && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-800 ring-1 ring-red-200" data-testid="stock-mismatch">A quantidade das variações ({qtyFmt(stockNow)} peças) não bate com o que você informou: {boxesIn} {boxesIn > 1 ? boxPlural : boxWord} × {qtyFmt(perBox)} = {qtyFmt(expectedPieces)} peças. {stockNow > expectedPieces ? `Passou ${qtyFmt(stockNow - expectedPieces)}.` : `Faltam ${qtyFmt(expectedPieces - stockNow)}.`}</p>}
+                    {isPack && boxesIn > 0 && boxPieces > 0 && !manualStock && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="stock-incoming">Ao salvar entram mais {qtyFmt(num(f.initial))} {boxWord}(s): {vars.filter((v) => num(v.pack) > 0).map((v) => `${qtyFmt(num(f.initial) * num(v.pack))} ${v.label}${v.size ? ` ${v.size}` : ''}`).join(', ')}.</p>}
                     <div className="overflow-x-auto rounded-xl ring-1 ring-slate-200">
                       <table className="w-full text-sm" data-testid="stock-table">
                         <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-2 font-medium">Variação</th>{isPack && <th className="px-3 py-2 font-medium">Na {boxWord}</th>}<th className="px-3 py-2 font-medium">{product ? 'Estoque' : 'Qtd. inicial'} ({isPack ? 'peças' : f.unit})</th><th className="px-3 py-2 font-medium">Alerta abaixo de</th></tr></thead>
@@ -622,7 +659,8 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                               <tr key={v.key} data-testid="stock-row">
                                 <td className="px-3 py-1.5 font-medium">{v.label || '—'}{v.size ? <span className="ml-1 text-slate-500">{v.size}</span> : null}{low && <span className="ml-1.5 rounded bg-red-100 px-1 text-[10px] font-semibold text-red-700">baixo</span>}</td>
                                 {isPack && <td className="px-3 py-1.5 text-slate-600">{qtyFmt(num(v.pack))}</td>}
-                                <td className="px-3 py-1.5"><Input inputMode="decimal" value={v.stock} placeholder={v.current !== undefined ? qtyFmt(v.current) : '0'} onChange={(e) => updVar(v.key, { stock: e.target.value })} className="w-24" aria-label={`Estoque ${v.label}`} data-testid="variant-stock" />
+                                <td className="px-3 py-1.5"><Input inputMode="decimal" value={v.stock !== '' ? v.stock : qtyIn(autoStock(v))} onChange={(e) => updVar(v.key, { stock: e.target.value })} className="w-24" aria-label={`Estoque ${v.label}`} data-testid="variant-stock" />
+                                  {v.stock === '' && boxesIn > 0 && num(v.pack) > 0 && <span className="block text-[11px] text-slate-400">{v.current ? `${qtyFmt(v.current)} + ` : ''}{boxesIn} × {qtyFmt(num(v.pack))}</span>}
                                   {v.id && v.stock.trim() !== '' && Math.abs(num(v.stock) - (v.current ?? 0)) > 0.0005 && <span className="block text-[11px] text-amber-700">{qtyFmt(v.current ?? 0)} → {qtyFmt(num(v.stock))} (fica no histórico)</span>}</td>
                                 <td className="px-3 py-1.5"><Input inputMode="decimal" value={v.min} placeholder="0" onChange={(e) => updVar(v.key, { min: e.target.value })} className="w-24" aria-label={`Estoque mínimo ${v.label}`} data-testid="variant-min" /></td>
                               </tr>
@@ -683,13 +721,14 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                       <p className="pb-2 text-xs text-amber-900">Divididas: <b>{qtyFmt(boxPieces)}</b>{perBox ? ` de ${qtyFmt(perBox)}` : ''} peças.</p>
                     </div>
                     {perBox > 0 && perBox !== boxPieces && (
-                      <p className="text-xs font-medium text-amber-900" data-testid="box-mismatch">{boxPieces < perBox ? `Faltam ${qtyFmt(perBox - boxPieces)} peças para fechar a ${boxWord} de ${qtyFmt(perBox)}.` : `Passou ${qtyFmt(boxPieces - perBox)} peças do total de ${qtyFmt(perBox)}.`}</p>
+                      <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-800 ring-1 ring-red-200" data-testid="box-mismatch">A quantidade de peças das variações ({qtyFmt(boxPieces)}) não bate com as {qtyFmt(perBox)} peças que você informou por {boxWord}. {boxPieces < perBox ? `Faltam ${qtyFmt(perBox - boxPieces)}.` : `Passou ${qtyFmt(boxPieces - perBox)}.`}</p>
                     )}
                     <div className="grid grid-cols-3 gap-2">
                       <div className="rounded-lg bg-white p-2 ring-1 ring-amber-200"><p className="text-[11px] text-slate-500">Custo da {boxWord}</p><p className="font-bold" data-testid="box-cost">{brl(boxCost)}</p></div>
                       <div className="rounded-lg bg-white p-2 ring-1 ring-amber-200"><p className="text-[11px] text-slate-500">Preço da {boxWord}</p><p className="font-bold" data-testid="box-price">{brl(boxPrice)}</p></div>
                       <div className="rounded-lg bg-white p-2 ring-1 ring-amber-200"><p className="text-[11px] text-slate-500">Lucro da {boxWord}</p><p className={`font-bold ${profit >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>{brl(profit)}</p></div>
                     </div>
+                    <GapBadge g={mainGap} />
                     <p className="text-[11px] text-amber-900">Bipar o código do produto principal{f.barcode ? ` (${f.barcode})` : ''} no caixa vende a {boxWord} inteira.</p>
                   </div>
                 )}
@@ -716,7 +755,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                           <button type="button" onClick={() => setVars((vs) => vs.filter((x) => x.key !== v.key))} className="mb-1 rounded p-2 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Remover ${v.label}`}><X size={16} /></button>
                         </div>
                         <div className={`mt-2 grid grid-cols-2 gap-2 ${isPack ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
-                          {isPack && <Field label={`Na ${boxWord} (peças)`}><Input inputMode="decimal" value={v.pack} placeholder="0" onChange={(e) => updVar(v.key, { pack: e.target.value })} aria-label={`Peças de ${v.label} na caixa`} data-testid="variant-pack" /></Field>}
+                          {isPack && <Field label={`Na ${boxWord} (peças)`}><Input inputMode="decimal" value={v.pack} placeholder="0" onChange={(e) => { setAutoSplit(false); updVar(v.key, { pack: e.target.value }) }} aria-label={`Peças de ${v.label} na caixa`} data-testid="variant-pack" /></Field>}
                           <Field label="Custo (R$)"><Input inputMode="decimal" value={v.cost} placeholder={money(pieceCost(v)) || '0'} onChange={(e) => updVar(v.key, { cost: e.target.value })} aria-label={`Custo ${v.label}`} data-testid="variant-cost" />{!v.cost.trim() && pieceCost(v) > 0 && <span className="mt-0.5 block text-[11px] text-slate-400">automático</span>}</Field>
                           <Field label="Preço (R$)"><Input inputMode="decimal" value={v.price} placeholder={money(piecePrice(v)) || '0'} onChange={(e) => updVar(v.key, { price: e.target.value })} aria-label={`Preço ${v.label}`} data-testid="variant-price" />{!v.price.trim() && piecePrice(v) > 0 && !varGaps[i] && <span className="mt-0.5 block text-[11px] text-slate-400">automático</span>}<GapBadge g={varGaps[i]} small /></Field>
                           <div className="col-span-2 sm:col-span-1"><Field label="Código de barras"><div className="flex gap-1"><Input value={v.barcode} onChange={(e) => updVar(v.key, { barcode: e.target.value })} className="min-w-0 font-mono" inputMode="numeric" aria-label={`Código de barras ${v.label}`} data-testid="variant-barcode" />{!v.barcode.trim() && <Button type="button" variant="secondary" className="shrink-0 px-2.5 text-emerald-700" onClick={async () => { const c = await newCode(); if (c) updVar(v.key, { barcode: c }) }} aria-label={`Gerar código ${v.label}`} data-testid="variant-gen-code"><Wand2 size={15} /></Button>}</div></Field></div>
