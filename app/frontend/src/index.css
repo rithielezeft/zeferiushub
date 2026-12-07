@@ -259,3 +259,6 @@ html.dark .sig-canvas { filter: invert(1); background: transparent; }
   }
   html.dark body { background: #fff; color: #0f172a; }
 }
+
+/* formulários: fieldset não estica além da largura disponível (o padrão do navegador é min-content) */
+fieldset { min-width: 0; }

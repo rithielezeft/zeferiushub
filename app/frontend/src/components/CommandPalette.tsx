@@ -43,6 +43,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       { id: 'p-chat', group: 'Telas', label: 'Atendimento', to: '/atendimento', icon: MessagesSquare, words: 'whatsapp conversas chat', show: ok('chat') },
       { id: 'p-contracts', group: 'Telas', label: 'Contratos', to: '/empresa/contratos', icon: FileSignature, show: ok('contracts') },
       { id: 'p-reports', group: 'Telas', label: 'Relatórios', to: '/clientes/relatorios', icon: BarChart3, show: perm('reports') !== 'none' },
+      { id: 'p-labels', group: 'Telas', label: 'Etiquetas (código de barras e preço)', to: '/estoque/etiquetas', icon: BarChart3, words: 'etiqueta pimaco zebra imprimir código de barras preço', show: ok('stock') },
       { id: 'p-sales-report', group: 'Telas', label: 'Relatório de vendas', to: '/vendas/relatorio', icon: BarChart3, words: 'produtos mais vendidos ticket médio vendedor', show: ok('sales') && perm('reports') !== 'none' },
       { id: 'p-goals', group: 'Telas', label: 'Metas e comissões', to: '/metas', icon: Target, show: perm('goals') !== 'none' },
       { id: 'p-company', group: 'Empresa', label: 'Dados da empresa', to: '/empresa/dados', icon: Building2, words: 'cnpj logo', show: perm('company') !== 'none' },

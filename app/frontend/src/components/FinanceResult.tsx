@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { brl, cap } from '../lib/format'
 import { AreaChart, HBars, Legend } from './Charts'
+import { usePeriod } from './PeriodPicker'
 import { Alert, Card, Spinner } from './ui'
 
 interface Totals { gross: number; fees: number; net_revenue: number; cogs: number; order_costs: number; gross_profit: number; expenses: number; profit: number; margin: number | null; stock_purchases: number; sales_count: number }
@@ -26,23 +27,21 @@ const pl = (k: number, one: string, many: string) => `${k} ${Number(k) === 1 ? o
 /** Financeiro → Resultado: quanto entrou, quanto foi de taxa e de custo, e o lucro real do mês. */
 export function FinanceResult() {
   const { current } = useAuth()
-  const [ym, setYm] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
   const [view, setView] = useState<'bruto' | 'liquido'>('liquido')
   const [data, setData] = useState<Result | null>(null)
   const [err, setErr] = useState('')
-  const [from, to] = range(ym.y, ym.m)
+  const period = usePeriod('fr-period')
+  const { from, to } = period
 
   const load = useCallback(async () => {
-    if (!current) return
+    if (!current || !period.valid) return
     setData(null); setErr('')
     const { data, error } = await supabase.rpc('finance_result', { p_tenant: current.tenant.id, p_from: from, p_to: to })
     if (error) return setErr(error.message.replace(/^.*?ERROR:\s*/, ''))
     setData(data as Result)
-  }, [current, from, to])
+  }, [current, from, to, period.valid])
   useEffect(() => { load() }, [load])
 
-  const shift = (k: number) => setYm(({ y, m }) => { const d = new Date(y, m + k, 1); return { y: d.getFullYear(), m: d.getMonth() } })
-  const label = cap(new Date(ym.y, ym.m, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }))
   const t = data?.totals, prev = data?.previous
   const delta = t && prev && n(prev.profit) !== 0 ? Math.round(((n(t.profit) - n(prev.profit)) / Math.abs(n(prev.profit))) * 100) : null
 
@@ -63,11 +62,7 @@ export function FinanceResult() {
   return (
     <div className="flex flex-col gap-4" data-testid="finance-result">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-1 items-center justify-between rounded-xl bg-white px-1 ring-1 ring-slate-200 sm:max-w-xs">
-          <button onClick={() => shift(-1)} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Mês anterior"><ChevronLeft size={18} /></button>
-          <p className="text-sm font-medium">{label}</p>
-          <button onClick={() => shift(1)} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Próximo mês"><ChevronRight size={18} /></button>
-        </div>
+        {period.node}
         <div className="inline-flex rounded-xl bg-slate-200/70 p-1 sm:ml-auto" role="tablist" aria-label="Mostrar valores">
           {([['bruto', 'Valor total (bruto)'], ['liquido', 'Já sem as taxas (líquido)']] as const).map(([k, l]) => (
             <button key={k} onClick={() => setView(k)} data-testid={`fr-view-${k}`} className={`rounded-lg px-3 py-1.5 text-sm font-medium ${view === k ? 'bg-white shadow-sm' : 'text-slate-600'}`}>{l}</button>
@@ -75,7 +70,7 @@ export function FinanceResult() {
         </div>
       </div>
       {err && <Alert>{err}</Alert>}
-      {!data && !err && <Spinner />}
+      {!data && !err && period.valid && <Spinner />}
 
       {data && t && (
         <>
@@ -88,7 +83,7 @@ export function FinanceResult() {
               <p className={`text-xl font-bold ${n(t.profit) < 0 ? 'text-red-700' : 'text-emerald-700'}`} data-testid="fr-profit">{brl(n(t.profit))}</p>
               <p className="flex items-center gap-1 text-xs text-slate-500">
                 {t.margin != null && <span>margem {String(t.margin).replace('.', ',')}%</span>}
-                {delta != null && <span className={`inline-flex items-center ${delta >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>· {delta >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}{Math.abs(delta)}% vs mês anterior</span>}
+                {delta != null && <span className={`inline-flex items-center ${delta >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>· {delta >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}{Math.abs(delta)}% vs período anterior</span>}
               </p>
             </Card>
           </div>

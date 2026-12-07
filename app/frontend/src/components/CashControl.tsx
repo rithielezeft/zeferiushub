@@ -8,6 +8,7 @@ import { brl, cap, fmtDateTime, num } from '../lib/format'
 import { saveFile } from '../lib/download'
 import { BILLS, CASH_DEFAULTS, useCashSettings, type CashSettings } from '../lib/cash'
 import { AreaChart, DivergingColumns, HBars } from './Charts'
+import { usePeriod } from './PeriodPicker'
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, Select, Spinner } from './ui'
 
 const METHOD_LABEL: Record<string, string> = { dinheiro: 'Dinheiro', pix: 'Pix', credito: 'Crédito', debito: 'Débito', fiado: 'A prazo', vale: 'Vale-compra', outro: 'Outro' }
@@ -47,26 +48,24 @@ export function DiffBadge({ value, status }: { value: number | null; status?: st
 export function CashReport() {
   const { current, can } = useAuth()
   const admin = can('owner', 'admin')
-  const [ym, setYm] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
   const [user, setUser] = useState('')
   const [filter, setFilter] = useState<'all' | 'short' | 'over' | 'pending' | 'open'>('all')
   const [data, setData] = useState<Report | null>(null)
   const [err, setErr] = useState('')
   const [open, setOpen] = useState<CashRow | null>(null)
   const [settings, setSettings] = useState(false)
-  const [from, to] = monthRange(ym.y, ym.m)
+  const period = usePeriod('cash-period')
+  const { from, to } = period
 
   const load = useCallback(async () => {
-    if (!current) return
+    if (!current || !period.valid) return
     setErr('')
     const { data, error } = await supabase.rpc('cash_report', { p_tenant: current.tenant.id, p_from: from, p_to: to, p_user: user || null })
     if (error) { setErr(errMsg(error.message)); setData(null); return }
     setData(data as Report)
-  }, [current, from, to, user])
+  }, [current, from, to, user, period.valid])
   useEffect(() => { setData(null); load() }, [load])
 
-  const label = cap(new Date(ym.y, ym.m, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }))
-  const shift = (n: number) => setYm(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() } })
 
   const rows = useMemo(() => (data?.sessions ?? []).filter((s) => {
     if (filter === 'short') return Number(s.difference) < 0
@@ -88,7 +87,7 @@ export function CashReport() {
       s.review_status === 'pending' ? 'Pendente' : s.review_status === 'ok' ? 'Conferido' : '', (s.notes ?? '').replace(/[\r\n;]+/g, ' '),
     ].join(';'))
     const csv = '﻿' + [head.join(';'), ...lines].join('\n')
-    await saveFile(`caixas-${from.slice(0, 7)}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' })).catch((e) => setErr((e as Error).message))
+    await saveFile(`caixas-${from}-a-${to}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' })).catch((e) => setErr((e as Error).message))
   }
 
   const t = data?.totals
@@ -98,11 +97,7 @@ export function CashReport() {
   return (
     <div className="flex flex-col gap-4" data-testid="cash-report">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-1 items-center justify-between rounded-xl bg-white px-1 ring-1 ring-slate-200 sm:max-w-xs">
-          <button onClick={() => shift(-1)} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Mês anterior"><ChevronLeft size={18} /></button>
-          <p className="text-sm font-medium" data-testid="cash-month">{label}</p>
-          <button onClick={() => shift(1)} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Próximo mês"><ChevronRight size={18} /></button>
-        </div>
+        {period.node}
         <Select value={user} onChange={(e) => setUser(e.target.value)} aria-label="Operador" className="sm:w-56" data-testid="cash-operator">
           <option value="">Todos os operadores</option>
           {(data?.operators ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -113,7 +108,7 @@ export function CashReport() {
         </div>
       </div>
       {err && <Alert>{err}</Alert>}
-      {!data && !err && <Spinner />}
+      {!data && !err && period.valid && <Spinner />}
 
       {data && t && (
         <>
@@ -145,7 +140,7 @@ export function CashReport() {
             </Card>
             <Card className="p-4">
               <p className="mb-1 font-medium">Falta de caixa por operador</p>
-              <p className="mb-3 text-xs text-slate-500">Quem mais teve falta no mês (sobras não descontam a falta).</p>
+              <p className="mb-3 text-xs text-slate-500">Quem mais teve falta no período (sobras não descontam a falta).</p>
               {data.by_operator.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Nenhum caixa no período.</p> : (
                 <HBars color="var(--viz-8)" fmt={brl} items={data.by_operator.map((o) => ({ label: o.operator, value: Number(o.shortage), sub: `${o.sessions} caixas · ${o.shortage_count} com falta · vendeu ${brl(Number(o.sold))}` }))} />
               )}
@@ -161,7 +156,7 @@ export function CashReport() {
 
           <Card className="p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium">Caixas do mês</p>
+              <p className="font-medium">Caixas · {period.label}</p>
               <div className="flex gap-1.5 overflow-x-auto">
                 {([['all', 'Todos'], ['short', 'Com falta'], ['over', 'Com sobra'], ['pending', 'A conferir'], ['open', 'Abertos']] as const).map(([k, l]) => (
                   <button key={k} onClick={() => setFilter(k)} data-testid={`cash-filter-${k}`}

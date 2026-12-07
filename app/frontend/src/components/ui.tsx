@@ -49,17 +49,22 @@ export function Field({ label, error, children }: { label: string; error?: strin
 const inputCls =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm outline-none ' +
   'focus:border-brand-500 focus:ring-2 focus:ring-brand-100'
+/** Largura fixa passada no className (ex.: "w-20") vale no lugar do w-full padrão. */
+const fieldCls = (extra?: string) => {
+  const fixed = !!extra && /(^|\s)w-(?!full\b)\S+/.test(extra)
+  return cx(fixed ? inputCls.replace('w-full ', 'shrink-0 ') : inputCls, extra)
+}
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
-  return <input {...props} className={cx(inputCls, props.className)} />
+  return <input {...props} className={fieldCls(props.className)} />
 }
 
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {
-  return <textarea rows={3} {...props} className={cx(inputCls, props.className)} />
+  return <textarea rows={3} {...props} className={fieldCls(props.className)} />
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={cx(inputCls, props.className)} />
+  return <select {...props} className={fieldCls(props.className)} />
 }
 
 export function Card({ className, children, ...rest }: { className?: string; children: ReactNode; 'data-testid'?: string }) {

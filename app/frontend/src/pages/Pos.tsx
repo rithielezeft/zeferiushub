@@ -233,6 +233,8 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     })
   }
 
+  // produto com variações não é vendido direto: o caixa escolhe a variação (P, M, G…)
+  const parentIds = useMemo(() => new Set((products ?? []).filter((p) => p.parent_id && p.active).map((p) => p.parent_id as string)), [products])
   const findByCode = useCallback((code: string) => {
     const c = code.trim()
     return products?.find((p) => p.active && (p.barcode === c || p.sku === c || productCode(p.number) === c.toUpperCase()))
@@ -240,15 +242,16 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
 
   const onScan = useCallback((code: string) => {
     const p = findByCode(code)
-    if (p) { add(p); beep(true); setMsg(null) } else { beep(false); setMsg({ kind: 'error', text: `Código ${code} não encontrado no estoque.` }) }
-  }, [findByCode])
+    if (p && parentIds.has(p.id)) { beep(true); setSearch(p.name); setMsg({ kind: 'info', text: `${p.name} tem variações: escolha qual na lista.` }) }
+    else if (p) { add(p); beep(true); setMsg(null) } else { beep(false); setMsg({ kind: 'error', text: `Código ${code} não encontrado no estoque.` }) }
+  }, [findByCode, parentIds])
   useBarcodeScanner(onScan, !camera && !receipt && !modal)
 
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q || !products) return []
-    return products.filter((p) => p.active && (p.name.toLowerCase().includes(q) || p.barcode?.includes(q) || p.sku?.toLowerCase().includes(q) || productCode(p.number).toLowerCase() === q || (p.brand ?? '').toLowerCase().includes(q))).slice(0, 8)
-  }, [search, products])
+    return products.filter((p) => p.active && !parentIds.has(p.id) && (p.name.toLowerCase().includes(q) || p.barcode?.includes(q) || p.sku?.toLowerCase().includes(q) || productCode(p.number).toLowerCase() === q || (p.brand ?? '').toLowerCase().includes(q))).slice(0, 8)
+  }, [search, products, parentIds])
 
   function onSearchEnter() {
     const exact = findByCode(search)

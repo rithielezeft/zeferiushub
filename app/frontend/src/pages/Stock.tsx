@@ -1,7 +1,7 @@
 import { examplesOf } from '../lib/segments'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, Camera, History, ImagePlus, Package, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Sparkles, Tag, Trash2, Truck, Upload, X } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
@@ -11,13 +11,13 @@ import { BarcodeScanner } from '../components/BarcodeScanner'
 import { beep, useBarcodeScanner } from '../lib/useScanner'
 import { ImportModal } from '../components/ImportModal'
 import DynamicFields from '../components/DynamicFields'
-import { LabelPrintModal } from '../components/LabelPrint'
 import { ActionMenu, Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from '../components/ui'
 
 export interface Product {
   id: string; number: number; name: string; sku: string | null; barcode: string | null; category: string | null; brand: string | null
   unit: string; cost: number; price: number; stock_qty: number; min_stock: number; image: string | null
   attributes: Record<string, string>; description: string | null; active: boolean
+  parent_id?: string | null; variant_label?: string | null
 }
 interface Movement { id: string; kind: string; qty: number; unit_cost: number | null; reason: string | null; balance: number | null; created_at: string }
 
@@ -52,14 +52,20 @@ export default function Stock() {
   const [scanning, setScanning] = useState(false)
   const [scanMode, setScanMode] = useState<'find' | 'in' | 'out'>('find')
   const [importing, setImporting] = useState(false)
-  const [labels, setLabels] = useState<Product | 'all' | null>(null)
+  const navigate = useNavigate()
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
 
   const all = list ?? []
   const categories = useMemo(() => [...new Set(all.map((p) => p.category).filter(Boolean) as string[])].sort(), [all])
   // marcas sem diferenciar maiúsculas ("Nike" e "NIKE" viram uma só)
   const brands = useMemo(() => { const m = new Map<string, string>(); for (const p of all) { const b = p.brand?.trim(); if (b && !m.has(b.toLowerCase())) m.set(b.toLowerCase(), b) } return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR')) }, [all])
-  const visible = all.filter((p) => {
+  // variações ficam agrupadas embaixo do produto principal
+  const kids = useMemo(() => { const m = new Map<string, Product[]>(); for (const p of all) if (p.parent_id) m.set(p.parent_id, [...(m.get(p.parent_id) ?? []), p]); for (const v of m.values()) v.sort((x, y) => x.number - y.number); return m }, [all])
+  const activeKids = (p: Product) => (kids.get(p.id) ?? []).filter((c) => c.active)
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const byId = useMemo(() => new Map(all.map((p) => [p.id, p])), [all])
+  const editFor = (p: Product) => (p.parent_id ? byId.get(p.parent_id) ?? p : p)
+  const match = (p: Product) => {
     if (filter === 'inactive' ? p.active : !p.active) return false
     if (filter === 'low' && !(p.stock_qty <= p.min_stock && p.min_stock > 0)) return false
     if (filter === 'zero' && p.stock_qty > 0) return false
@@ -67,7 +73,9 @@ export default function Stock() {
     if (brand && (brand === '__none' ? !!p.brand?.trim() : p.brand?.trim().toLowerCase() !== brand.toLowerCase())) return false
     const t = q.trim().toLowerCase()
     return !t || p.name.toLowerCase().includes(t) || p.barcode === t || (p.sku ?? '').toLowerCase().includes(t) || productCode(p.number).toLowerCase() === t || (p.brand ?? '').toLowerCase().includes(t)
-  })
+  }
+  const visible = all.filter((p) => !p.parent_id && (activeKids(p).length ? (match({ ...p, stock_qty: activeKids(p).reduce((s, c) => s + Number(c.stock_qty), 0), active: p.active }) || (kids.get(p.id) ?? []).some(match)) : match(p)))
+  const autoOpen = !!q.trim() || filter !== 'all' || !!brand || !!category
   const active = all.filter((p) => p.active)
   const units = active.reduce((s, p) => s + Math.max(0, Number(p.stock_qty)), 0)
   const costValue = active.reduce((s, p) => s + Math.max(0, Number(p.stock_qty)) * Number(p.cost), 0)
@@ -78,7 +86,7 @@ export default function Stock() {
   useBarcodeScanner((code) => {
     beep()
     const p = all.find((x) => x.barcode === code || (x.sku ?? '').toLowerCase() === code.toLowerCase())
-    if (p) { setNotice({ kind: 'success', text: `Leitor: ${p.name}` }); setEditing(p) }
+    if (p) { setNotice({ kind: 'success', text: `Leitor: ${p.name}` }); setEditing(editFor(p)) }
     else { setNotice({ kind: 'info', text: `Código ${code} não cadastrado. Preencha o produto.` }); setEditing({ barcode: code }) }
   }, canEdit && !editing && !moving && !history && !scanning && !importing)
 
@@ -110,12 +118,12 @@ export default function Stock() {
 
   const menu = (p: Product) => (
     <ActionMenu label={`Ações de ${p.name}`} items={[
-      { label: 'Editar produto', icon: <Pencil size={16} />, onClick: () => setEditing(p) },
+      { label: p.parent_id ? 'Editar produto e variações' : 'Editar produto', icon: <Pencil size={16} />, onClick: () => setEditing(editFor(p)) },
       { label: 'Entrada no estoque', icon: <ArrowDownToLine size={16} />, onClick: () => setMoving({ p, kind: 'in' }), hidden: !canEdit },
       { label: 'Saída do estoque', icon: <ArrowUpFromLine size={16} />, onClick: () => setMoving({ p, kind: 'out' }), hidden: !canEdit },
       { label: 'Ajustar saldo (contagem)', icon: <SlidersHorizontal size={16} />, onClick: () => setMoving({ p, kind: 'adjust' }), hidden: !canEdit },
       { label: 'Histórico de movimentações', icon: <History size={16} />, onClick: () => setHistory(p) },
-      { label: 'Imprimir etiqueta', icon: <Tag size={16} />, onClick: () => setLabels(p) },
+      { label: 'Imprimir etiqueta', icon: <Tag size={16} />, onClick: () => navigate(`/estoque/etiquetas?produto=${p.id}`) },
       { label: 'Excluir produto', icon: <Trash2 size={16} />, onClick: () => remove(p), danger: true, hidden: !canEdit },
     ]} />
   )
@@ -135,7 +143,7 @@ export default function Stock() {
             <Link to="/estoque/compras" className="contents"><Button variant="secondary"><Truck size={18} /> Compras</Button></Link>
             <Button variant="secondary" onClick={() => { setScanMode('find'); setScanning(true) }}><ScanLine size={18} /> Escanear</Button>
             <Button variant="secondary" onClick={() => setImporting(true)}><Upload size={18} /> Importar</Button>
-            <Button variant="secondary" onClick={() => setLabels('all')} data-testid="stock-labels"><Tag size={18} /> Etiquetas</Button>
+            <Button variant="secondary" onClick={() => navigate('/estoque/etiquetas')} data-testid="stock-labels"><Tag size={18} /> Etiquetas</Button>
             <Button onClick={() => setEditing({})}><Plus size={18} /> Produto</Button>
           </div>
         )}
@@ -189,9 +197,10 @@ export default function Stock() {
           action={canEdit && !all.length && <Button onClick={() => setEditing({})}><Plus size={18} /> Cadastrar produto</Button>} />
       ) : (
         <Card className="divide-y divide-slate-100" data-testid="stock-list">
-          {visible.map((p) => (
-            <div key={p.id} className="flex items-center gap-3 p-3">
-              <button onClick={() => setEditing(p)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          {visible.map((p) => {
+            const vs = activeKids(p)
+            if (!vs.length) return (
+            <div key={p.id} className="flex items-center gap-3 p-3">              <button onClick={() => setEditing(p)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                 <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
                   {p.image ? <img src={p.image} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package size={22} className="text-slate-400" />}
                 </span>
@@ -212,12 +221,57 @@ export default function Stock() {
                 {stockBadge(p)}
               </span>
               {menu(p)}
-            </div>
-          ))}
+            </div>)
+            const total = vs.reduce((s2, c) => s2 + Number(c.stock_qty), 0)
+            const prices = vs.map((c) => Number(c.price))
+            const lo = Math.min(...prices), hi = Math.max(...prices)
+            const isOpen = open[p.id] ?? autoOpen
+            const shown = autoOpen ? vs.filter(match).length ? vs.filter(match) : vs : vs
+            return (
+              <div key={p.id} data-testid="stock-group">
+                <div className="flex items-center gap-3 p-3">
+                  <button onClick={() => setEditing(p)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
+                      {p.image ? <img src={p.image} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package size={22} className="text-slate-400" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{p.name}</span>
+                      <span className="block truncate text-xs text-slate-500">{[productCode(p.number), p.brand, p.category].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <span className="hidden shrink-0 text-right sm:block">
+                      <span className="block font-semibold">{lo === hi ? brl(lo) : `${brl(lo)} – ${brl(hi)}`}</span>
+                      <span className="block text-xs text-slate-500">{vs.length} variações</span>
+                    </span>
+                  </button>
+                  <button onClick={() => setOpen((o) => ({ ...o, [p.id]: !isOpen }))} className="flex shrink-0 flex-col items-end gap-1 rounded-lg px-1 py-0.5 hover:bg-slate-50" aria-expanded={isOpen} data-testid="stock-group-toggle">
+                    <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">{vs.length} variações {isOpen ? '▴' : '▾'}</span>
+                    <span className="text-xs text-slate-500">{qtyFmt(total)} {p.unit} no total</span>
+                  </button>
+                </div>
+                {isOpen && (
+                  <div className="ml-6 border-l-2 border-brand-100 pb-1" data-testid="stock-variants">
+                    {shown.map((c) => (
+                      <div key={c.id} className="flex items-center gap-3 py-2 pl-4 pr-3" data-testid="stock-variant">
+                        <button onClick={() => setEditing(p)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                          <span className="min-w-[3rem] rounded-md bg-slate-100 px-2 py-1 text-center text-sm font-semibold">{c.variant_label}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-semibold">{brl(Number(c.price))}</span>
+                            <span className="block truncate text-xs text-slate-500">{[productCode(c.number), c.barcode].filter(Boolean).join(' · ')}</span>
+                          </span>
+                        </button>
+                        {stockBadge(c)}
+                        {menu(c)}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </Card>
       )}
 
-      {editing && <ProductEditor product={'id' in editing ? editing as Product : null} preset={'id' in editing ? undefined : editing} categories={categories} brands={brands} readOnly={!canEdit}
+      {editing && <ProductEditor product={'id' in editing ? editing as Product : null} variants={'id' in editing ? kids.get((editing as Product).id) ?? [] : []} preset={'id' in editing ? undefined : editing} categories={categories} brands={brands} readOnly={!canEdit}
         onClose={(c) => { setEditing(null); if (c) reload() }} />}
       {moving && <MoveModal product={moving.p} kind={moving.kind} onClose={(c) => { setMoving(null); if (c) reload() }} />}
       {history && <HistoryModal product={history} onClose={() => setHistory(null)} />}
@@ -227,17 +281,34 @@ export default function Stock() {
           {scanMode !== 'find' && notice && <Alert kind={notice.kind}>{notice.text}</Alert>}
         </BarcodeScanner>
       )}
-      {labels && list && <LabelPrintModal products={list} initial={labels === 'all' ? null : labels} onClose={() => setLabels(null)} />}
       {importing && <ImportModal kind="products" onClose={(c) => { setImporting(false); if (c) reload() }} />}
     </>
   )
 }
 
 // ------------------------------------------------------------------ cadastro de produto
-function ProductEditor({ product, preset, categories, brands = [], readOnly, onClose }: {
-  product: Product | null; preset?: { barcode?: string }; categories: string[]; brands?: string[]; readOnly: boolean; onClose: (changed?: boolean) => void
+interface VarRow { key: string; id?: string; label: string; price: string; cost: string; barcode: string; stock: string; current?: number }
+const VARIANT_PRESETS: [string, string[]][] = [
+  ['P · M · G · GG', ['P', 'M', 'G', 'GG']], ['PP ao XGG', ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG']], ['Numeração 34–44', ['34', '36', '38', '40', '42', '44']],
+  ['Calçados 33–44', ['33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44']], ['Infantil 2–16', ['2', '4', '6', '8', '10', '12', '14', '16']], ['110V · 220V', ['110V', '220V']],
+]
+
+function ProductEditor({ product, variants = [], preset, categories, brands = [], readOnly, onClose }: {
+  product: Product | null; variants?: Product[]; preset?: { barcode?: string }; categories: string[]; brands?: string[]; readOnly: boolean; onClose: (changed?: boolean) => void
 }) {
   const { current, segment } = useAuth()
+  const [vars, setVars] = useState<VarRow[]>(() => variants.filter((v) => v.active).map((v) => ({
+    key: v.id, id: v.id, label: v.variant_label ?? '', price: String(v.price), cost: String(v.cost), barcode: v.barcode ?? '', stock: '', current: Number(v.stock_qty),
+  })))
+  const [varText, setVarText] = useState('')
+  const hadVariants = variants.length > 0
+  const addVars = (labels: string[]) => setVars((vs) => {
+    const have = new Set(vs.map((v) => v.label.trim().toLowerCase()))
+    const fresh: string[] = []
+    for (const l of labels.map((x) => x.trim())) if (l && !have.has(l.toLowerCase())) { have.add(l.toLowerCase()); fresh.push(l) }
+    return [...vs, ...fresh.map((l) => ({ key: Math.random().toString(36).slice(2), label: l, price: '', cost: '', barcode: '', stock: '' }))]
+  })
+  const updVar = (k: string, v: Partial<VarRow>) => setVars((vs) => vs.map((x) => (x.key === k ? { ...x, ...v } : x)))
   const [f, setF] = useState({
     name: product?.name ?? '', barcode: product?.barcode ?? preset?.barcode ?? '', sku: product?.sku ?? '', category: product?.category ?? '',
     brand: product?.brand ?? '', unit: product?.unit ?? 'un', cost: product ? String(product.cost) : '', price: product ? String(product.price) : '',
@@ -304,7 +375,17 @@ function ProductEditor({ product, preset, categories, brands = [], readOnly, onC
       setBusy(false)
       return setError(error.message.includes('barcode') ? 'Já existe um produto com este código de barras.' : error.message.includes('sku') ? 'Já existe um produto com este SKU.' : error.message.includes('image') ? 'Imagem inválida ou grande demais.' : 'Não foi possível salvar o produto.')
     }
-    if (!product && num(f.initial) !== 0) await supabase.rpc('product_initial_stock', { p_tenant: current.tenant.id, p_product: id, p_qty: num(f.initial) })
+    if (!product && !vars.length && num(f.initial) !== 0) await supabase.rpc('product_initial_stock', { p_tenant: current.tenant.id, p_product: id, p_qty: num(f.initial) })
+    if (vars.length || hadVariants) {
+      const { error: ve } = await supabase.rpc('save_product_variants', {
+        p_parent: id,
+        p_variants: vars.map((v) => ({
+          id: v.id ?? null, label: v.label.trim(), price: v.price.trim() ? num(v.price) : num(f.price), cost: v.cost.trim() ? num(v.cost) : num(f.cost),
+          barcode: v.barcode.trim() || null, stock: v.id ? 0 : num(v.stock), active: true,
+        })),
+      })
+      if (ve) { setBusy(false); return setError(ve.message.replace(/^.*?ERROR:\s*/, '')) }
+    }
     setBusy(false)
     onClose(true)
   }
@@ -314,7 +395,7 @@ function ProductEditor({ product, preset, categories, brands = [], readOnly, onC
       <div className="flex flex-col gap-4">
         {error && <Alert>{error}</Alert>}
         {info && <Alert kind="info">{info}</Alert>}
-        <fieldset disabled={readOnly} className="flex flex-col gap-4">
+        <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-4">
           <div className="flex gap-4">
             <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200">
               {image ? <img src={image} alt="Foto do produto" className="h-full w-full object-cover" /> : <Package size={32} className="text-slate-300" />}
@@ -364,9 +445,43 @@ function ProductEditor({ product, preset, categories, brands = [], readOnly, onC
             </div>
             {margin !== null && <p className="mt-2 text-xs text-slate-500">Lucro por unidade: <b>{brl(num(f.price) - num(f.cost))}</b> · {Math.round(margin)}% do preço de venda</p>}
           </div>
+          <div className="rounded-xl border border-slate-200 p-3" data-testid="variants-box">
+            <p className="text-sm font-medium">Variações <span className="font-normal text-slate-500">(tamanho, cor, voltagem…)</span></p>
+            <p className="mb-2 text-xs text-slate-500">Cada variação tem nome, preço, código de barras e estoque próprios, e aparece no caixa como "{(f.name || 'Produto').trim()} - M". Preço em branco usa o preço acima.</p>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {VARIANT_PRESETS.map(([l, ls]) => <button key={l} type="button" onClick={() => addVars(ls)} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium hover:bg-slate-200" data-testid={`vp-${ls[0]}`}>+ {l}</button>)}
+            </div>
+            <div className="mb-2 flex gap-2">
+              <Input value={varText} onChange={(e) => setVarText(e.target.value)} placeholder="Ou digite separado por vírgula: Azul, Preto, Branco" data-testid="variant-text"
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addVars(varText.split(',')); setVarText('') } }} />
+              <Button type="button" variant="secondary" onClick={() => { addVars(varText.split(',')); setVarText('') }} data-testid="variant-add"><Plus size={16} /> Adicionar</Button>
+            </div>
+            {vars.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[480px] text-sm" data-testid="variants-table">
+                  <thead><tr className="text-left text-xs text-slate-500"><th className="pb-1 font-medium">Nome</th><th className="pb-1 font-medium">Preço (R$)</th><th className="pb-1 font-medium">Custo (R$)</th><th className="pb-1 font-medium">Código de barras</th><th className="pb-1 font-medium">{product ? 'Estoque' : 'Qtd. inicial'}</th><th /></tr></thead>
+                  <tbody>
+                    {vars.map((v) => (
+                      <tr key={v.key}>
+                        <td className="py-1 pr-1.5"><Input value={v.label} maxLength={60} onChange={(e) => updVar(v.key, { label: e.target.value })} className="w-24" aria-label="Nome da variação" /></td>
+                        <td className="py-1 pr-1.5"><Input inputMode="decimal" value={v.price} placeholder={f.price || '0'} onChange={(e) => updVar(v.key, { price: e.target.value })} className="w-24" aria-label={`Preço ${v.label}`} data-testid="variant-price" /></td>
+                        <td className="py-1 pr-1.5"><Input inputMode="decimal" value={v.cost} placeholder={f.cost || '0'} onChange={(e) => updVar(v.key, { cost: e.target.value })} className="w-24" aria-label={`Custo ${v.label}`} /></td>
+                        <td className="py-1 pr-1.5"><Input value={v.barcode} onChange={(e) => updVar(v.key, { barcode: e.target.value })} className="w-36 font-mono" inputMode="numeric" aria-label={`Código de barras ${v.label}`} data-testid="variant-barcode" /></td>
+                        <td className="py-1 pr-1.5">{v.id ? <span className="inline-block w-20 text-slate-600">{qtyFmt(v.current ?? 0)} {f.unit}</span> : <Input inputMode="decimal" value={v.stock} placeholder="0" onChange={(e) => updVar(v.key, { stock: e.target.value })} className="w-20" aria-label={`Quantidade inicial ${v.label}`} data-testid="variant-stock" />}</td>
+                        <td className="py-1"><button type="button" onClick={() => setVars((vs) => vs.filter((x) => x.key !== v.key))} className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Remover ${v.label}`}><X size={14} /></button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {product && <p className="mt-1 text-xs text-slate-500">Para mudar o estoque de uma variação já salva, use entrada, saída ou ajuste no menu ⋯ dela. Variação removida fica inativa (as vendas antigas continuam).</p>}
+              </div>
+            )}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Estoque mínimo (alerta)"><Input inputMode="decimal" value={f.min_stock} onChange={(e) => setF({ ...f, min_stock: e.target.value })} /></Field>
-            {product ? (
+            {vars.length ? (
+              <Field label="Estoque"><Input value={`${qtyFmt(vars.reduce((t, v) => t + (v.current ?? num(v.stock)), 0))} ${f.unit} nas variações`} disabled /></Field>
+            ) : product ? (
               <Field label="Saldo atual"><Input value={`${qtyFmt(product.stock_qty)} ${product.unit}`} disabled /></Field>
             ) : (
               <Field label="Quantidade inicial"><Input inputMode="decimal" value={f.initial} onChange={(e) => setF({ ...f, initial: e.target.value })} /></Field>
