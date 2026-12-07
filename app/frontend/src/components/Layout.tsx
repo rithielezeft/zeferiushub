@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Building2, Calendar, ChevronDown, CircleHelp, LayoutDashboard, Lightbulb, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
+  Building2, Calendar, Megaphone, ChevronDown, CircleHelp, LayoutDashboard, Lightbulb, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import type { Module } from '../lib/supabase'
@@ -34,7 +34,7 @@ const NAV: Item[] = [
 ]
 
 export default function Layout() {
-  const { profile, current, memberships, selectTenant, access, isFree, isPlatformAdmin, signOut, segment, perm, can } = useAuth()
+  const { profile, current, memberships, selectTenant, access, isFree, isPlatformAdmin, signOut, segment, perm, can, rules } = useAuth()
   const fr = useFeedbackCounts()
   const navigate = useNavigate()
   const [palette, setPalette] = useState(false)
@@ -205,10 +205,19 @@ export default function Layout() {
           </div>
         ))}
         {isPlatformAdmin && (
-          <NavLink to={fr.admin_unread > 0 ? '/admin?aba=sugestoes' : '/admin'} className={linkCls} onClick={() => setDrawer(false)}>
+          <>
+          <NavLink to={fr.admin_unread > 0 ? "/admin/sugestoes" : "/admin"} end={false} className={linkCls} onClick={() => setDrawer(false)} data-testid="nav-admin">
             <ShieldCheck size={18} /> Admin da plataforma
             {fr.admin_unread > 0 && <span className="ml-auto rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title="Sugestões sem resposta" data-testid="nav-admin-fr">{fr.admin_unread}</span>}
           </NavLink>
+          {location.pathname.startsWith('/admin') && (
+            <div className="mb-1 ml-5 flex flex-col gap-0.5 border-l border-slate-200 pl-3" data-testid="nav-admin-subs">
+              {([['/admin/empresas', 'Empresas'], ['/admin/pedidos', 'Pedidos de plano'], ['/admin/sugestoes', 'Sugestões'], ['/admin/modulos-planos', 'Módulos por plano'], ['/admin/modulos-ramos', 'Módulos por ramo'], ['/admin/planos', 'Planos e cobrança'], ['/admin/comunicado', 'Comunicado geral'], ['/admin/ambiente', 'Ambiente e marca']] as const).map(([to, l]) => (
+                <NavLink key={to} to={to} onClick={() => setDrawer(false)} className={({ isActive }) => `rounded-md px-2.5 py-1.5 text-[13px] transition ${isActive ? 'bg-brand-50 font-medium text-brand-700' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>{l}</NavLink>
+              ))}
+            </div>
+          )}
+          </>
         )}
       </nav>
 
@@ -264,6 +273,7 @@ export default function Layout() {
 
       <main className="pb-safe w-full min-w-0 lg:ml-64 lg:w-[calc(100%-16rem)]">
         <FreeBanner />
+        {rules.announcement && <Announcement a={rules.announcement} />}
         {wide ? <div className="p-0 sm:p-3 lg:p-4"><ErrorBoundary key={location.pathname}><Outlet /></ErrorBoundary></div> : (
           <div className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">
             <ErrorBoundary key={location.pathname}><Outlet /></ErrorBoundary>
@@ -299,6 +309,21 @@ export default function Layout() {
           <Menu size={22} /> Mais
         </button>
       </nav>
+    </div>
+  )
+}
+
+/** Comunicado do admin da plataforma para todas as empresas (some ao fechar, volta se o texto mudar). */
+function Announcement({ a }: { a: { text: string; level: 'info' | 'warning' | 'success' } }) {
+  const key = `zh.ann.${[...a.text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)}`
+  const [hidden, setHidden] = useState(() => { try { return sessionStorage.getItem(key) === '1' } catch { return false } })
+  if (hidden) return null
+  const tone = a.level === 'warning' ? 'bg-amber-50 text-amber-900 border-amber-200' : a.level === 'success' ? 'bg-emerald-50 text-emerald-900 border-emerald-200' : 'bg-sky-50 text-sky-900 border-sky-200'
+  return (
+    <div className={`flex items-start gap-2 border-b px-4 py-2.5 text-sm ${tone}`} role="status" data-testid="announcement">
+      <Megaphone size={16} className="mt-0.5 shrink-0" />
+      <span className="flex-1">{a.text}</span>
+      <button onClick={() => { setHidden(true); try { sessionStorage.setItem(key, '1') } catch { /* */ } }} className="rounded p-0.5 opacity-60 hover:opacity-100" aria-label="Fechar aviso"><X size={15} /></button>
     </div>
   )
 }

@@ -162,9 +162,9 @@ async def admin_stats(_: CurrentUser = Depends(require_platform_admin)):
 @app.get("/api/admin/tenants")
 async def admin_list_tenants(q: str | None = None, _: CurrentUser = Depends(require_platform_admin)):
     params = {
-        "select": "id,name,document,plan,status,trial_ends_at,plan_paid_until,billing_cycle,protected,created_at,memberships(count)",
+        "select": "id,name,document,phone,segment,extra_segments,plan,status,trial_ends_at,plan_paid_until,billing_cycle,protected,created_at,memberships(count)",
         "order": "created_at.desc",
-        "limit": "200",
+        "limit": "1000",
     }
     if q:
         safe = q.replace(",", " ").replace("(", " ").replace(")", " ").replace("*", " ").strip()

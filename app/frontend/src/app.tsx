@@ -11,7 +11,7 @@ import { Login, Onboarding, SetPassword, Signup } from './pages/auth'
 import Dashboard from './pages/Dashboard'
 import Clients from './pages/Clients'
 import Team from './pages/Team'
-import Admin from './pages/Admin'
+import Admin, { AdminAnnouncement, AdminBillingPage, AdminCompanies, AdminEnvironmentPage, AdminPlanModules, AdminRequests, AdminSegmentModules, AdminSuggestionsPage } from './pages/Admin'
 import Quotes from './pages/Quotes'
 import PublicQuote from './pages/PublicQuote'
 import PublicCharge from './pages/PublicCharge'
@@ -172,6 +172,14 @@ export function mount() {
             <Route path="sugestoes" element={<Suggestions />} />
             <Route path="empresa/auditoria" element={<RequireRole roles={['owner', 'admin']}><Audit /></RequireRole>} />
             <Route path="admin" element={<RequirePlatformAdmin><Admin /></RequirePlatformAdmin>} />
+            <Route path="admin/empresas" element={<RequirePlatformAdmin><AdminCompanies /></RequirePlatformAdmin>} />
+            <Route path="admin/pedidos" element={<RequirePlatformAdmin><AdminRequests /></RequirePlatformAdmin>} />
+            <Route path="admin/sugestoes" element={<RequirePlatformAdmin><AdminSuggestionsPage /></RequirePlatformAdmin>} />
+            <Route path="admin/modulos-planos" element={<RequirePlatformAdmin><AdminPlanModules /></RequirePlatformAdmin>} />
+            <Route path="admin/modulos-ramos" element={<RequirePlatformAdmin><AdminSegmentModules /></RequirePlatformAdmin>} />
+            <Route path="admin/planos" element={<RequirePlatformAdmin><AdminBillingPage /></RequirePlatformAdmin>} />
+            <Route path="admin/comunicado" element={<RequirePlatformAdmin><AdminAnnouncement /></RequirePlatformAdmin>} />
+            <Route path="admin/ambiente" element={<RequirePlatformAdmin><AdminEnvironmentPage /></RequirePlatformAdmin>} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

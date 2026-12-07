@@ -1,7 +1,7 @@
 import { applyTheme, storedTheme } from '../lib/theme'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { composeSegment, segmentModules, type Segment } from '../lib/segments'
+import { composeSegment, segmentModules, segmentOf, type Segment } from '../lib/segments'
 import { supabase, type ItemKey, type Level, type Membership, type Module, type PermKey, type Profile, type Role } from '../lib/supabase'
 
 const TENANT_KEY = 'gestao.tenant'
@@ -13,6 +13,14 @@ const store = {
 
 /** Módulos liberados no plano grátis (igual à função tenant_module_enabled do banco). */
 export const FREE_MODULES: Module[] = ['clients', 'orders', 'contracts', 'quotes']
+
+/** Regras do admin da plataforma: módulos por plano e por ramo, e o comunicado geral. */
+export interface PlatformRules {
+  plan_modules: Record<string, Module[]>
+  segment_modules: Record<string, Module[]>
+  announcement: { text: string; level: 'info' | 'warning' | 'success'; until: string | null } | null
+}
+const DEFAULT_RULES: PlatformRules = { plan_modules: { gratis: FREE_MODULES }, segment_modules: {}, announcement: null }
 
 /** 'locked' = o plano da empresa não inclui o módulo (mostrar oferta de plano). */
 export type Access = Level | 'locked'
@@ -35,6 +43,9 @@ interface AuthState {
   hasPaidPlan: boolean
   /** Ramo de atividade da empresa atual (adapta nomes e campos). */
   segment: Segment
+  /** Regras do admin (módulos por plano/ramo, comunicado). */
+  rules: PlatformRules
+  reloadRules: () => void
   selectTenant: (tenantId: string) => void
   refresh: () => Promise<void>
   signOut: () => Promise<void>
@@ -49,6 +60,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [tenantId, setTenantId] = useState<string | null>(() => store.get(TENANT_KEY))
   const [loading, setLoading] = useState(true)
   const [effective, setEffective] = useState<Partial<Record<PermKey, Level>> | null>(null)
+  const [rules, setRules] = useState<PlatformRules>(DEFAULT_RULES)
+  const reloadRules = useCallback(() => {
+    supabase.rpc('platform_public_rules').then(({ data, error }) => {
+      if (error || !data) return
+      const r = data as Partial<PlatformRules>
+      setRules({ plan_modules: r.plan_modules ?? DEFAULT_RULES.plan_modules, segment_modules: r.segment_modules ?? {}, announcement: r.announcement ?? null })
+    })
+  }, [])
+  useEffect(() => { if (session) reloadRules() }, [session, reloadRules])
 
   const load = useCallback(async (s: Session | null) => {
     if (!s) {
@@ -115,6 +135,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const blocked = !!current && ['suspended', 'cancelled'].includes(current.tenant.status) && !isPlatformAdmin
 
   const segment = useMemo(() => composeSegment(current?.tenant.segment, current?.tenant.extra_segments), [current])
+  // páginas que os ramos da empresa mostram: o admin pode mudar o padrão de cada ramo
+  const segmentMods = useMemo(() => {
+    const ids = [current?.tenant.segment || 'geral', ...((current?.tenant.extra_segments as string[] | null) ?? [])]
+    return new Set(ids.flatMap((id) => rules.segment_modules[id] ?? segmentModules(segmentOf(id))))
+  }, [current, rules])
 
   const access = (module: Module): Access => {
     if (!current) return 'none'
@@ -124,8 +149,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (override === false && !isPlatformAdmin) return 'locked'
     // página que o ramo não usa (ex.: OS numa loja de roupas) some, a não ser que a empresa ou o admin tenha ligado
     const chosen = current.tenant.page_settings?.[module]
-    if (override !== true && !(chosen ?? segmentModules(segment).includes(module))) return 'none'
-    if (isFree && !FREE_MODULES.includes(module) && override !== true) return 'locked'
+    if (override !== true && !(chosen ?? segmentMods.has(module))) return 'none'
+    // o plano libera só os módulos que o admin marcou para ele (plano fora da lista libera todos)
+    const planMods = rules.plan_modules[current.tenant.plan]
+    if (!isPlatformAdmin && planMods && !planMods.includes(module) && override !== true) return 'locked'
     if (isPlatformAdmin || current.role === 'owner' || current.role === 'admin') return 'edit'
     return effective?.[module] ?? current.permissions?.[module] ?? (module === 'finance' ? 'none' : 'edit')
   }
@@ -149,6 +176,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isFree,
     hasPaidPlan: !isFree && !blocked,
     segment,
+    rules,
+    reloadRules,
     selectTenant: (id) => {
       store.set(TENANT_KEY, id)
       setTenantId(id)

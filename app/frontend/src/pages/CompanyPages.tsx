@@ -20,7 +20,7 @@ const INFO: Record<ModuleKey, { label: string; desc: string; icon: typeof Users 
 
 /** A empresa escolhe as páginas que usa e soma ramos de atividade (planos Negócios e Empresarial). */
 export default function CompanyPages() {
-  const { current, segment, refresh, isPlatformAdmin } = useAuth()
+  const { current, segment, refresh, isPlatformAdmin, rules } = useAuth()
   const primary = segmentOf(current?.tenant.segment)
   const allowedPlan = isPlatformAdmin || ['negocios', 'empresarial'].includes(current?.tenant.plan ?? '')
   const [pages, setPages] = useState<Record<string, boolean>>({})
@@ -36,8 +36,8 @@ export default function CompanyPages() {
   // padrão do ramo considerando os ramos somados na tela (antes de salvar)
   const defaults = useMemo(() => {
     const ids = [primary.id, ...extras]
-    return new Set(ids.flatMap((id) => segmentModules(segmentOf(id))))
-  }, [primary.id, extras])
+    return new Set(ids.flatMap((id) => rules.segment_modules[id] ?? segmentModules(segmentOf(id))))
+  }, [primary.id, extras, rules])
   const isOn = (m: ModuleKey) => pages[m] ?? defaults.has(m)
   const toggle = (m: ModuleKey) => {
     const next = !isOn(m)

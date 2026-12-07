@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Boxes, Check, Layers } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { MODULE_LABEL } from '../lib/format'
+import { useAuth } from '../auth/AuthProvider'
 import { SEGMENT_LIST, segmentAdds, segmentOf, type SegmentId } from '../lib/segments'
 import { Alert, Badge, Button, Card, Field, Modal, Select, Spinner } from './ui'
 
@@ -31,6 +32,7 @@ export function TenantModulesModal({ tenantId, tenantName, onClose }: { tenantId
   const [over, setOver] = useState<Record<string, OverrideState>>({})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const { rules } = useAuth()
 
   useEffect(() => {
     supabase.from('tenants').select('id, name, plan, segment, extra_segments, module_overrides').eq('id', tenantId).maybeSingle().then(({ data, error }) => {
@@ -50,7 +52,7 @@ export function TenantModulesModal({ tenantId, tenantName, onClose }: { tenantId
     onClose(true)
   }
 
-  const planAllows = (m: Mod) => (t?.plan === 'gratis' ? FREE.includes(m) : true)
+  const planAllows = (m: Mod) => { const l = t ? rules.plan_modules[t.plan] : undefined; return l ? l.includes(m) : true }
   return (
     <Modal open title={`Módulos · ${tenantName}`} onClose={() => onClose()}>
       {!t ? (err ? <Alert>{err}</Alert> : <Spinner />) : (
