@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, ChevronLeft, Clock, ExternalLink, FileText, Hash, Inbox, Lock, MessageSquarePlus,
@@ -11,6 +11,7 @@ import { notifyPermission, notifyPrefs, setNotifyPrefs, useChatCounts } from '..
 import { whatsapp as waLink } from '../lib/format'
 import { Avatar } from '../components/UserBits'
 import { Alert, Button, Field, Input, Modal, Select, Spinner, Textarea } from '../components/ui'
+import TeamChat from './TeamChat'
 
 type Status = 'automation' | 'waiting' | 'active' | 'closed'
 interface Conv {
@@ -73,8 +74,33 @@ const fmtPhone = (p: string | null) => {
 }
 const errText = (e: { message?: string } | null) => (e?.message || 'Não foi possível concluir.').replace(/^.*?ERROR:\s*/, '')
 
-/** Atendimento (WhatsApp): filas, conversa, notas internas, transferência e painel do contato. */
+/** Atendimento: "Clientes" (WhatsApp) e "Equipe" (chat interno entre as pessoas e os setores da empresa). */
 export default function Chat({ standalone = false }: { standalone?: boolean }) {
+  const { current } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('aba') === 'equipe' ? 'equipe' : 'clientes'
+  const [teamUnread, setTeamUnread] = useState(0)
+  useEffect(() => {
+    if (!current) return
+    const f = () => supabase.rpc('team_unread', { p_tenant: current.tenant.id }).then(({ data }) => setTeamUnread(Number(data) || 0), () => {})
+    f(); const id = window.setInterval(f, 10000); return () => window.clearInterval(id)
+  }, [current, tab])
+  const go = (t: 'clientes' | 'equipe') => { const p = new URLSearchParams(params); if (t === 'equipe') p.set('aba', 'equipe'); else p.delete('aba'); p.delete('c'); setParams(p, { replace: true }) }
+  const switcher = (
+    <div className="flex rounded-xl bg-slate-100 p-0.5 text-sm" role="tablist" data-testid="chat-switch">
+      <button role="tab" aria-selected={tab === 'clientes'} onClick={() => go('clientes')} className={`rounded-lg px-3 py-1.5 font-medium ${tab === 'clientes' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`} data-testid="chat-tab-clientes">Clientes</button>
+      <button role="tab" aria-selected={tab === 'equipe'} onClick={() => go('equipe')} className={`relative rounded-lg px-3 py-1.5 font-medium ${tab === 'equipe' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`} data-testid="chat-tab-equipe">
+        Equipe{teamUnread > 0 && tab !== 'equipe' && <span className="ml-1 rounded-full bg-violet-600 px-1.5 text-[10px] font-bold text-white" data-testid="chat-team-badge">{teamUnread}</span>}
+      </button>
+    </div>
+  )
+  const wideScreen = window.innerWidth >= 1024
+  const height = standalone ? '100dvh' : wideScreen ? 'calc(100dvh - 2rem)' : 'calc(100dvh - 57px - 4.5rem - env(safe-area-inset-bottom))'
+  return tab === 'equipe' ? <TeamChat switcher={switcher} height={height} /> : <ClientChat standalone={standalone} switcher={switcher} />
+}
+
+/** Atendimento (WhatsApp): filas, conversa, notas internas, transferência e painel do contato. */
+function ClientChat({ standalone = false, switcher }: { standalone?: boolean; switcher: ReactNode }) {
   const { current, session, access, profile } = useAuth()
   const tenant = current?.tenant.id
   const canEdit = access('chat') === 'edit'
@@ -160,6 +186,7 @@ export default function Chat({ standalone = false }: { standalone?: boolean }) {
             <p className="text-xs text-slate-500">{counts ? `${counts.active} em andamento · ${counts.waiting} na espera${counts.mine ? ` · ${counts.mine} com você` : ''}` : current.tenant.name}</p>
           </div>
         </div>
+        {switcher}
         <button onClick={toggleBell} className={`rounded-lg p-2 ${np.desktop ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-500 hover:bg-slate-100'}`} title={np.desktop ? 'Notificações ligadas' : 'Ligar notificações'} data-testid="chat-bell">
           {np.desktop ? <Bell size={18} /> : <BellOff size={18} />}
         </button>

@@ -4,7 +4,7 @@ import {
   Bike, Building2, Calendar, Megaphone, ChevronDown, CircleHelp, LayoutDashboard, Lightbulb, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
-import type { Module } from '../lib/supabase'
+import { supabase, type Module } from '../lib/supabase'
 import { PLAN_LABEL, ROLE_LABEL } from '../lib/format'
 import { FreeBanner } from './Access'
 import { Assistant } from './Assistant'
@@ -46,6 +46,13 @@ export default function Layout() {
   const location = useLocation()
   const chatOn = access('chat') === 'view' || access('chat') === 'edit'
   const counts = useChatCounts(current?.tenant.id, chatOn)
+  // mensagens não lidas do chat interno da equipe
+  const [teamUnread, setTeamUnread] = useState(0)
+  useEffect(() => {
+    if (!current || !chatOn) return
+    const f = () => supabase.rpc('team_unread', { p_tenant: current.tenant.id }).then(({ data }) => setTeamUnread(Number(data) || 0), () => {})
+    f(); const id = window.setInterval(f, 20000); return () => window.clearInterval(id)
+  }, [current, chatOn])
   const wide = location.pathname.startsWith('/atendimento')
 
   const base = NAV.filter((i) => i.to !== '/delivery' || segment.delivery)
@@ -180,6 +187,7 @@ export default function Layout() {
                     <NavLink to={i.to} end={i.to === '/'} className={linkCls} onClick={() => setDrawer(false)}>
                       <i.icon size={18} /> <span className="flex-1">{i.label}</span>
                       {isLocked(i) && <Lock size={14} className="text-slate-400" aria-label="Requer plano" />}
+                      {i.to === '/atendimento' && teamUnread > 0 && <span className="rounded-full bg-violet-600 px-1.5 text-[11px] font-semibold text-white" title="Mensagens da equipe" data-testid="team-badge">{teamUnread}</span>}
                       {i.to === '/atendimento' && counts && (counts.waiting + counts.unread > 0) && (
                         <span className="flex items-center gap-1" data-testid="chat-badge">
                           {counts.waiting > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800" title="Na espera">{counts.waiting}</span>}
