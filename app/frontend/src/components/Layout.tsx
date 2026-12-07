@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  BarChart3, Building2, Calendar, ChevronDown, CircleHelp, LayoutDashboard, Lightbulb, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
+  Building2, Calendar, ChevronDown, CircleHelp, LayoutDashboard, Lightbulb, MapPinned, Lock, LogOut, Menu, MessagesSquare, Package, Search, ShieldCheck, ShoppingCart, Users, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import type { Module } from '../lib/supabase'
@@ -28,13 +28,10 @@ const NAV: Item[] = [
   { to: '/tecnico', label: 'Minha agenda', icon: MapPinned, module: 'orders', techOnly: true },
   { to: '/estoque', label: 'Estoque', icon: Package, module: 'stock' },
   { to: '/vendas', label: 'Frente de caixa', icon: ShoppingCart, module: 'sales' },
-  { to: '/financeiro', label: 'Financeiro', icon: Wallet, module: 'finance' },
+  { to: '/financeiro', label: 'Financeiro', icon: Wallet, anyOf: ['finance', 'sales'] },
   { to: '/atendimento', label: 'Atendimento', icon: MessagesSquare, module: 'chat' },
   { to: '/empresa', label: 'Empresa', icon: Building2 },
-  { to: '/relatorio-vendas', label: 'Vendas e relatórios', icon: BarChart3, module: 'sales' },
 ]
-// "Vendas e relatórios" fica logo depois da Frente de caixa
-const NAV_DEFAULT = [...NAV.slice(0, 6), NAV[9], ...NAV.slice(6, 9)]
 
 export default function Layout() {
   const { profile, current, memberships, selectTenant, access, isFree, isPlatformAdmin, signOut, segment, perm, can } = useAuth()
@@ -50,7 +47,7 @@ export default function Layout() {
   const counts = useChatCounts(current?.tenant.id, chatOn)
   const wide = location.pathname.startsWith('/atendimento')
 
-  const nav = segment.retail ? [NAV[0], NAV[5], NAV[9], NAV[4], ...NAV.filter((_, i) => ![0, 3, 4, 5, 9].includes(i))] : NAV_DEFAULT
+  const nav = segment.retail ? [NAV[0], NAV[5], NAV[4], ...NAV.filter((_, i) => ![0, 3, 4, 5].includes(i))] : NAV
   // "Minha agenda" só aparece no menu para quem foi cadastrado como técnico
   const isTech = !!current?.is_technician
   const items = nav.filter((i) => (!i.techOnly || isTech) && (!i.module || access(i.module) !== 'none') && (!i.anyOf || i.anyOf.some((m) => access(m) !== 'none')))
@@ -82,8 +79,21 @@ export default function Layout() {
       { to: '/clientes/relatorios', label: 'Relatórios', show: perm('reports') !== 'none' },
     ],
     '/estoque': [
+      { to: '/estoque/produtos', label: 'Produtos', show: ok('stock') },
       { to: '/estoque/etiquetas', label: 'Etiquetas', show: ok('stock') },
       { to: '/estoque/compras', label: 'Compras', show: ok('stock') },
+    ],
+    '/vendas': [
+      { to: '/vendas/caixa', label: 'Vender (caixa)', show: ok('sales') },
+      { to: '/vendas/caixa?abrir=vendas', label: 'Vendas e devoluções', show: ok('sales') },
+      { to: '/vendas/caixa?abrir=vales', label: 'Vales-compra', show: ok('sales') },
+    ],
+    '/financeiro': [
+      { to: '/financeiro/contas', label: 'Contas a pagar e receber', show: ok('finance') },
+      { to: '/financeiro/resultado', label: 'Resultado e lucro', show: ok('finance') },
+      { to: '/financeiro/caixas', label: 'Caixas', show: ok('sales') },
+      { to: '/financeiro/vendidos', label: 'Produtos vendidos', show: ok('sales') },
+      { to: '/financeiro/relatorio-vendas', label: 'Relatório de vendas', show: ok('sales') && perm('reports') !== 'none' },
     ],
     '/empresa': [
       { to: '/empresa/dados', label: 'Dados da empresa', show: perm('company') !== 'none' },
@@ -95,7 +105,7 @@ export default function Layout() {
       { to: '/empresa/paginas', label: 'Páginas e ramos', show: admin },
     ],
   }
-  const MAIN = segment.retail ? ['/', '/vendas', '/relatorio-vendas', '/estoque', '/clientes', '/atendimento'] : ['/', '/clientes', '/agenda', '/tecnico', '/atendimento']
+  const MAIN = segment.retail ? ['/', '/vendas', '/estoque', '/clientes', '/atendimento'] : ['/', '/clientes', '/agenda', '/tecnico', '/atendimento']
   const groups = [
     { title: 'Principal', list: items.filter((i) => MAIN.includes(i.to)) },
     { title: 'Gestão', list: items.filter((i) => !MAIN.includes(i.to)) },
@@ -182,8 +192,8 @@ export default function Layout() {
                   {expanded && (
                     <div className="mb-1 ml-5 mt-0.5 flex flex-col border-l border-slate-200 pl-2">
                       {subs.map((x) => (
-                        <NavLink key={x.to} to={x.to} onClick={() => setDrawer(false)}
-                          className={({ isActive }) => `rounded-md px-2.5 py-1.5 text-[13px] transition ${isActive ? 'bg-brand-50 font-medium text-brand-700' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>
+                        <NavLink key={x.to} to={x.to} end onClick={() => setDrawer(false)}
+                          className={({ isActive }) => { const on = isActive && (x.to.includes('?') ? location.search === x.to.slice(x.to.indexOf('?')) : !location.search.includes('abrir=')); return `rounded-md px-2.5 py-1.5 text-[13px] transition ${on ? 'bg-brand-50 font-medium text-brand-700' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}` }}>
                           {x.label}
                         </NavLink>
                       ))}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDownCircle, ArrowUpCircle, Banknote, BarChart3, CheckCircle2, Loader2, Settings2, Camera, CreditCard, FileDown, History, Lock, Minus, Package, Plus, Printer, QrCode,
-  Receipt, ScanLine, Search, ShoppingCart, Ticket, Trash2, Undo2, UserRound, Wallet, X,
+  Receipt, ScanLine, Search, ShoppingCart, Ticket, Trash2, Undo2, UserRound, Wallet, X, CircleHelp, Hash, Percent, Keyboard,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
@@ -340,7 +340,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     } catch { return setMsg({ kind: 'error', text: 'O navegador não deixou guardar a venda. Saia do modo anônimo e tente de novo.' }) }
     const link = infiniteTapLink({
       amountCents: Math.round(num(p.amount) * 100), method: p.method === 'debito' ? 'debit' : 'credit', installments: p.installments || 1, orderId,
-      resultUrl: `${window.location.origin}/vendas?infinitetap=1`, handle: mach.handle,
+      resultUrl: `${window.location.origin}/vendas/caixa?infinitetap=1`, handle: mach.handle,
     })
     ;(window as unknown as { __lastDeeplink?: string }).__lastDeeplink = link
     setMsg({ kind: 'info', text: 'Abrindo o app da InfinitePay… Depois do pagamento você volta para esta venda.' })
@@ -353,7 +353,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     if (!q.get('infinitetap')) return
     let saved: { orderId: string; idx: number; session: string; cart: CartItem[]; pays: Pay[]; clientId: string; discount: string; discMode: DiscountMode; due: string; ts: number } | null = null
     try { saved = JSON.parse(localStorage.getItem(INFINITETAP_STORE) || 'null') } catch { saved = null }
-    navigate('/vendas', { replace: true })
+    navigate('/vendas/caixa', { replace: true })
     if (!saved || saved.session !== session.id || saved.orderId !== q.get('order_id') || Date.now() - saved.ts > 2 * 3600_000) {
       setMsg({ kind: 'error', text: 'Não encontramos a venda deste pagamento no InfinitePay. Confira no app da InfinitePay se ele foi aprovado e registre a venda com "Sem maquininha".' })
       return
@@ -448,6 +448,16 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   }
 
   const clientName = clients.find((c) => c.id === clientId)?.name
+
+  // atalhos da central (Frente de caixa → Vendas e devoluções, Vales, Maquininhas)
+  useEffect(() => {
+    const a = new URLSearchParams(location.search).get('abrir')
+    if (!a) return
+    if (a === 'vendas') setModal('history')
+    else if (a === 'vales') setModal('credits')
+    else if (a === 'config' && can('owner', 'admin')) setPosCfg(true)
+    navigate('/vendas/caixa', { replace: true })
+  }, [location.search]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- atalhos de teclado ----------
   const [help, setHelp] = useState(false)
@@ -691,9 +701,21 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
         </Card>
       </div>
 
-      <div className="mt-4 hidden flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 lg:flex" data-testid="pos-shortcuts-bar">
-        {SHORTCUTS.slice(0, 9).map(([k, l]) => <span key={k}><kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-700">{k}</kbd> {l}</span>)}
-        <button type="button" className="text-brand-600 hover:underline" onClick={() => setHelp(true)} data-testid="pos-shortcuts-open">ver todos os atalhos</button>
+      <div className="mt-4" data-testid="pos-shortcuts-bar">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400"><Keyboard size={14} /> Atalhos do caixa</p>
+          <button type="button" className="text-xs text-brand-600 hover:underline" onClick={() => setHelp(true)} data-testid="pos-shortcuts-open">ver todos</button>
+        </div>
+        <div className="grid grid-cols-5 gap-2 lg:grid-cols-10">
+          {KEY_CARDS.map((c) => (
+            <button key={c.k} type="button" onClick={() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: c.k, bubbles: true, cancelable: true }))} data-testid={`pos-key-${c.k}`}
+              className={`group flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition hover:-translate-y-0.5 hover:shadow-md ${c.k === 'F10' ? 'border-brand-200 bg-brand-50' : 'border-slate-200 bg-white'}`}>
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${c.color[0]}, ${c.color[1]})` }}><c.icon size={17} /></span>
+              <span className="text-[11px] font-medium leading-tight text-slate-700">{c.label}</span>
+              <kbd className="rounded border border-slate-300 bg-slate-50 px-1.5 font-mono text-[10px] text-slate-600 group-hover:border-slate-400">{c.k}</kbd>
+            </button>
+          ))}
+        </div>
       </div>
       <Modal open={help} title="Atalhos do teclado" onClose={() => setHelp(false)}>
         <table className="w-full text-sm" data-testid="pos-shortcuts">
@@ -717,6 +739,19 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     </>
   )
 }
+
+const KEY_CARDS: { k: string; label: string; icon: typeof Search; color: [string, string] }[] = [
+  { k: 'F1', label: 'Ajuda', icon: CircleHelp, color: ['#64748b', '#334155'] },
+  { k: 'F2', label: 'Buscar', icon: Search, color: ['#3b82f6', '#1d4ed8'] },
+  { k: 'F3', label: 'Quantidade', icon: Hash, color: ['#06b6d4', '#0e7490'] },
+  { k: 'F4', label: 'Cliente', icon: UserRound, color: ['#8b5cf6', '#6d28d9'] },
+  { k: 'F5', label: 'Desconto', icon: Percent, color: ['#ec4899', '#be185d'] },
+  { k: 'F6', label: 'Pagamento', icon: CreditCard, color: ['#14b8a6', '#0f766e'] },
+  { k: 'F7', label: 'Item avulso', icon: Plus, color: ['#f59e0b', '#b45309'] },
+  { k: 'F8', label: 'Vendas', icon: History, color: ['#6366f1', '#4338ca'] },
+  { k: 'F9', label: 'Sangria', icon: ArrowDownCircle, color: ['#ef4444', '#b91c1c'] },
+  { k: 'F10', label: 'Finalizar', icon: Receipt, color: ['#22c55e', '#15803d'] },
+]
 
 const SHORTCUTS: [string, string][] = [
   ['F1', 'Ajuda (esta lista)'], ['F2', 'Buscar produto'], ['F3', 'Quantidade do último item'], ['F4', 'Cliente'],

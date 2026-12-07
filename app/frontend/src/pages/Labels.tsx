@@ -107,7 +107,7 @@ export default function Labels() {
   return (
     <>
       <PageHeader title="Etiquetas" subtitle="Código de barras e preço: rolo térmico, tags de roupa, Pimaco, gôndola e medida própria"
-        action={<Link to="/estoque" className="inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline"><ArrowLeft size={16} /> Estoque</Link>} />
+        action={<Link to="/estoque/produtos" className="inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline"><ArrowLeft size={16} /> Estoque</Link>} />
       {!list ? <Spinner /> : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]" data-testid="labels-page">
           <div className="flex flex-col gap-4">

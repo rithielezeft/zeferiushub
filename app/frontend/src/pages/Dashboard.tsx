@@ -71,7 +71,7 @@ export default function Dashboard() {
     ? [
         { label: 'Orçamentos aguardando aprovação', value: data.quotes_pending, icon: FileText, to: '/clientes/orcamentos', tone: 'text-brand-600 bg-brand-50', hide: !ok('quotes') },
         { label: 'Serviços em andamento', value: data.orders_active, icon: ClipboardList, to: '/clientes/ordens', tone: 'text-violet-600 bg-violet-50', hide: !ok('orders') },
-        { label: 'Cobranças vencidas', value: data.overdue_receivables, icon: AlertTriangle, to: '/financeiro', tone: 'text-red-600 bg-red-50', hide: !ok('finance') },
+        { label: 'Cobranças vencidas', value: data.overdue_receivables, icon: AlertTriangle, to: '/financeiro/contas?tipo=receber', tone: 'text-red-600 bg-red-50', hide: !ok('finance') },
         { label: 'Compromissos hoje', value: data.appointments_today, icon: Calendar, to: '/agenda', tone: 'text-amber-600 bg-amber-50', hide: !ok('agenda') },
       ].filter((c) => !c.hide)
     : []
@@ -143,7 +143,7 @@ export default function Dashboard() {
             </Card> : ok('sales') ? <Card className="p-4" data-testid="dash-sales-today">
               <div className="mb-3 flex items-center justify-between">
                 <p className="font-medium">Vendas de hoje</p>
-                <Link to="/vendas" className="text-sm text-brand-600 hover:underline">Abrir caixa</Link>
+                <Link to="/vendas/caixa" className="text-sm text-brand-600 hover:underline">Abrir caixa</Link>
               </div>
               {(() => {
                 const done = salesToday.filter((x) => x.status !== 'cancelled')

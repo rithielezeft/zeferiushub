@@ -44,7 +44,7 @@ export default function Purchases() {
 
   return (
     <>
-      <Link to="/estoque" className="mb-2 inline-flex items-center gap-1 text-sm text-slate-600"><ArrowLeft size={14} /> Estoque</Link>
+      <Link to="/estoque/produtos" className="mb-2 inline-flex items-center gap-1 text-sm text-slate-600"><ArrowLeft size={14} /> Estoque</Link>
       <PageHeader title="Compras e fornecedores" subtitle="Pedidos de compra que dão entrada no estoque e lançam a conta a pagar"
         action={canEdit && (tab === 'orders' ? <Button onClick={() => { setPreset(null); setEditing('new') }} data-testid="po-new"><Plus size={16} /> Novo pedido</Button> : <Button onClick={() => setSupEdit('new')}><Plus size={16} /> Novo fornecedor</Button>)} />
       <div className="mb-3 flex gap-2">

@@ -1,7 +1,7 @@
 import { examplesOf } from '../lib/segments'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, Barcode, Camera, History, ImagePlus, Package, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Sparkles, Tag, Trash2, Truck, Upload, Wand2, X } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
@@ -57,6 +57,16 @@ export default function Stock() {
   const [importing, setImporting] = useState(false)
   const navigate = useNavigate()
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
+  // atalhos vindos da central do Estoque e da busca: ?novo=1, ?importar=1, ?filtro=baixo, ?p=ID
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    if (params.get('filtro') === 'baixo') setFilter('low')
+    if (canEdit && params.get('novo')) setEditing({})
+    if (canEdit && params.get('importar')) setImporting(true)
+    const pid = params.get('p')
+    if (pid && list) { const pr = list.find((x) => x.id === pid); if (pr) setEditing(pr.parent_id ? list.find((x) => x.id === pr.parent_id) ?? pr : pr) }
+    if ((params.get('novo') || params.get('importar') || (pid && list)) ) setParams((q) => { q.delete('novo'); q.delete('importar'); q.delete('p'); return q }, { replace: true })
+  }, [params, list]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = list ?? []
   const categories = useMemo(() => [...new Set(all.map((p) => p.category).filter(Boolean) as string[])].sort(), [all])

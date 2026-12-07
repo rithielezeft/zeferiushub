@@ -1,7 +1,8 @@
 import { IllustratedTile, TILE_COLORS } from '../components/IllustratedTile'
 import {
-  BarChart3, Building2, LayoutGrid, Code2, History, LifeBuoy, MapPinned, Plug, Target, ClipboardList, FileSignature, FileText, ListChecks, Lock, PieChart, Sparkles, UserCog, UserPlus, Users, Wallet, Repeat,
+  ArrowDownCircle, ArrowUpCircle, BarChart3, Building2, Package, Store, TrendingUp, ShoppingCart, Ticket, Settings2, PackagePlus, Tag, Truck, Upload, AlertTriangle, LayoutGrid, Code2, History, LifeBuoy, MapPinned, Plug, Target, ClipboardList, FileSignature, FileText, ListChecks, Lock, PieChart, Sparkles, UserCog, UserPlus, Users, Wallet, Repeat,
 } from 'lucide-react'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth, type Access } from '../auth/AuthProvider'
 import { PLAN_LABEL } from '../lib/format'
 import { PageHeader } from '../components/ui'
@@ -72,6 +73,72 @@ export function CompanyHub() {
         { to: '/empresa/api', label: 'API e conexões', desc: 'Chaves de API, conexões com outros sistemas e webhooks', icon: Code2, access: admin ? 'edit' : 'none' },
         { to: '/empresa/auditoria', label: 'Auditoria', desc: 'Quem criou, alterou ou excluiu cada registro', icon: History, access: admin ? 'edit' : 'none' },
         { to: '/empresa/tipos', label: 'Tipos de atendimento', desc: 'Defina os tipos de atendimento e de serviço', icon: ListChecks, access: perm('order_types') === 'edit' ? 'edit' : 'none' },
+      ]}
+    />
+  )
+}
+
+export function FinanceHub() {
+  const { access, perm } = useAuth()
+  const { search } = useLocation()
+  // endereços antigos (?tipo=receber, ?aba=caixas…) abrem a página certa
+  const q = new URLSearchParams(search)
+  const aba = q.get('aba'), tipo = q.get('tipo')
+  if (tipo) return <Navigate to={`/financeiro/contas?tipo=${tipo}`} replace />
+  if (aba === 'resultado' || aba === 'caixas' || aba === 'vendidos') return <Navigate to={`/financeiro/${aba}`} replace />
+  const f = access('finance'), s = access('sales')
+  const lvl = (a: Access) => (a === 'locked' ? 'locked' : a === 'none' ? 'none' : 'view') as Access
+  return (
+    <ModuleHub
+      title="Financeiro"
+      subtitle="Contas, caixas, vendas e o lucro real do negócio"
+      tiles={[
+        { to: '/financeiro/contas?tipo=receber', label: 'Contas a receber', desc: 'O que vai entrar: vendas a prazo, serviços e cobranças', icon: ArrowDownCircle, access: f, hotkey: 'F7' },
+        { to: '/financeiro/contas?tipo=pagar', label: 'Contas a pagar', desc: 'Despesas, fornecedores e vencimentos', icon: ArrowUpCircle, access: f, hotkey: 'F8' },
+        { to: '/financeiro/resultado', label: 'Resultado e lucro', desc: 'Bruto, taxas, custo das mercadorias e lucro real', icon: TrendingUp, access: f },
+        { to: '/financeiro/caixas', label: 'Caixas', desc: 'Abertura e fechamento, falta e sobra de caixa', icon: Store, access: lvl(s) },
+        { to: '/financeiro/vendidos', label: 'Produtos vendidos', desc: 'Tudo o que saiu no dia ou no período, com correção de venda', icon: Package, access: lvl(s) },
+        { to: '/financeiro/relatorio-vendas', label: 'Relatório de vendas', desc: 'Mais vendidos, vendedores, horários e ticket médio', icon: BarChart3, access: s === 'none' || perm('reports') === 'none' ? 'none' : lvl(s) },
+      ]}
+    />
+  )
+}
+
+export function StockHub() {
+  const { access } = useAuth()
+  const a = access('stock')
+  const edit = (a === 'edit' ? 'edit' : a === 'locked' ? 'locked' : 'none') as Access
+  return (
+    <ModuleHub
+      title="Estoque"
+      subtitle="Produtos, etiquetas, compras e o que está acabando"
+      tiles={[
+        { to: '/estoque/produtos', label: 'Produtos', desc: 'Lista, variações, entradas, saídas e histórico', icon: Package, access: a, hotkey: 'F10' },
+        { to: '/estoque/produtos?novo=1', label: 'Cadastrar produto', desc: 'Novo produto com foto, preço, código e variações', icon: PackagePlus, access: edit },
+        { to: '/estoque/etiquetas', label: 'Etiquetas', desc: 'Código de barras e preço: rolo, Pimaco e gôndola', icon: Tag, access: a },
+        { to: '/estoque/compras', label: 'Compras', desc: 'Pedidos aos fornecedores e recebimento', icon: Truck, access: a },
+        { to: '/estoque/produtos?filtro=baixo', label: 'Estoque baixo', desc: 'Produtos e variações abaixo do alerta', icon: AlertTriangle, access: a },
+        { to: '/estoque/produtos?importar=1', label: 'Importar planilha', desc: 'Traga os produtos da planilha que você já tem', icon: Upload, access: edit },
+      ]}
+    />
+  )
+}
+
+export function SalesHubPage() {
+  const { access, can } = useAuth()
+  const { search } = useLocation()
+  // volta do app da InfinitePay (endereço antigo): segue para o caixa com os dados do pagamento
+  if (new URLSearchParams(search).get('infinitetap')) return <Navigate to={`/vendas/caixa${search}`} replace />
+  const s = access('sales')
+  return (
+    <ModuleHub
+      title="Frente de caixa"
+      subtitle="Vender no balcão, devoluções, vales e maquininhas"
+      tiles={[
+        { to: '/vendas/caixa', label: 'Vender', desc: 'Abrir o caixa e vender com leitor ou câmera', icon: ShoppingCart, access: s, hotkey: 'F4' },
+        { to: '/vendas/caixa?abrir=vendas', label: 'Vendas e devoluções', desc: 'Buscar a compra do cliente, devolver ou cancelar', icon: History, access: s },
+        { to: '/vendas/caixa?abrir=vales', label: 'Vales-compra', desc: 'Vales emitidos, saldos e validade', icon: Ticket, access: s },
+        { to: '/vendas/caixa?abrir=config', label: 'Maquininhas e cupom', desc: 'Mercado Pago, InfinitePay, taxas e modelos de notinha', icon: Settings2, access: can('owner', 'admin') ? s : 'none' },
       ]}
     />
   )

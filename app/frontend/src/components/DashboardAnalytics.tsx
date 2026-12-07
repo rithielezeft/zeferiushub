@@ -277,7 +277,7 @@ export function DashboardAnalytics({ tenantId, show, onShow, can }: { tenantId: 
                 <li className="flex justify-between"><span className="text-slate-500">Valor (custo)</span><b>{a.stock.value == null ? '••••' : val(Number(a.stock.value))}</b></li>
               </ul>
             </div>
-            <Link to="/estoque" className="text-xs font-medium text-brand-600 hover:underline">Ver estoque</Link>
+            <Link to="/estoque/produtos" className="text-xs font-medium text-brand-600 hover:underline">Ver estoque</Link>
           </Panel>
         )}
         {!can('stock') && can('chat') && (

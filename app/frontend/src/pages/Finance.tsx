@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CashReport } from '../components/CashControl'
-import { SoldItems } from '../components/SoldItems'
-import { FinanceResult } from '../components/FinanceResult'
 import { ArrowDownCircle, ArrowUpCircle, Check, ChevronLeft, ChevronRight, Plus, QrCode, Trash2, Undo2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
@@ -36,27 +33,11 @@ const monthRange = (y: number, m: number) => {
   return [`${y}-${p(m + 1)}-01`, `${y}-${p(m + 1)}-${p(last)}`] as const
 }
 
-type FinTab = 'contas' | 'resultado' | 'caixas' | 'vendidos'
-function FinanceTabs({ tab, setTab, hasCash }: { tab: FinTab; setTab: (t: FinTab) => void; hasCash: boolean }) {
-  return (
-    <div className="mb-4 inline-flex max-w-full overflow-x-auto rounded-xl bg-slate-200/70 p-1" role="tablist">
-      {([['contas', 'Contas a pagar e receber'], ['resultado', 'Resultado e lucro'], ...(hasCash ? [['caixas', 'Caixas'], ['vendidos', 'Produtos vendidos']] : [])] as [FinTab, string][]).map(([k, l]) => (
-        <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-testid={`fin-tab-${k}`}
-          className={`shrink-0 rounded-lg px-4 py-2 text-sm font-medium ${tab === k ? 'bg-white shadow-sm' : 'text-slate-600'}`}>{l}</button>
-      ))}
-    </div>
-  )
-}
-
 export default function Finance() {
   const { current, access } = useAuth()
   const { clients } = useClientOptions()
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients])
-  const [params, setParams] = useSearchParams()
-  const hasCash = access('sales') !== 'none' && access('sales') !== 'locked'
-  const aba = params.get('aba')
-  const tab: FinTab = aba === 'resultado' ? 'resultado' : hasCash && aba === 'caixas' ? 'caixas' : hasCash && aba === 'vendidos' ? 'vendidos' : 'contas'
-  const setTab = (t: FinTab) => setParams(t === 'contas' ? {} : { aba: t }, { replace: true })
+  const [params] = useSearchParams()
   const [kind, setKind] = useState<Kind>(params.get('tipo') === 'pagar' ? 'payable' : 'receivable')
   useEffect(() => { const t = params.get('tipo'); if (t) setKind(t === 'pagar' ? 'payable' : 'receivable') }, [params])
   const [ym, setYm] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
@@ -98,28 +79,6 @@ export default function Finance() {
   const canCharge = useCanCharge(false)
   const [charging, setCharging] = useState<Entry | null>(null)
 
-  if (tab === 'caixas') return (
-    <>
-      <PageHeader title="Financeiro" subtitle="Caixas abertos e fechados, falta e sobra" />
-      <FinanceTabs tab={tab} setTab={setTab} hasCash={hasCash} />
-      <CashReport />
-    </>
-  )
-  if (tab === 'vendidos') return (
-    <>
-      <PageHeader title="Financeiro" subtitle="Todos os produtos vendidos no dia ou no período" />
-      <FinanceTabs tab={tab} setTab={setTab} hasCash={hasCash} />
-      <SoldItems />
-    </>
-  )
-  if (tab === 'resultado') return (
-    <>
-      <PageHeader title="Financeiro" subtitle="Quanto entrou, quanto foi de taxa e custo, e o lucro real" />
-      <FinanceTabs tab={tab} setTab={setTab} hasCash={hasCash} />
-      <FinanceResult />
-    </>
-  )
-
   async function togglePaid(r: Entry) {
     setError('')
     const { error } = await supabase.from('financial_entries').update({ paid_at: r.paid_at ? null : new Date().toISOString() }).eq('id', r.id)
@@ -133,11 +92,10 @@ export default function Finance() {
   return (
     <>
       <PageHeader
-        title="Financeiro"
-        subtitle="Contas a receber e a pagar"
+        title="Contas a pagar e receber"
+        subtitle="Lançamentos do mês, vencidos e pagos"
         action={access('finance') === 'edit' && <Button onClick={() => setEditing('new')} className="w-full sm:w-auto"><Plus size={18} /> Novo lançamento</Button>}
       />
-      <FinanceTabs tab={tab} setTab={setTab} hasCash={hasCash} />
       {error && <div className="mb-3"><Alert>{error}</Alert></div>}
 
       <div className="mb-3 flex items-center justify-between">

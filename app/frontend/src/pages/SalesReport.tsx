@@ -65,7 +65,7 @@ export default function SalesReport({ embedded = false }: { embedded?: boolean }
   return (
     <>
       {!embedded && <PageHeader title="Relatório de vendas" subtitle="O que mais vende, quem vende e em que horário"
-        action={<Link to="/vendas" className="inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline"><ArrowLeft size={16} /> Frente de caixa</Link>} />}
+        action={<Link to="/vendas/caixa" className="inline-flex items-center gap-1.5 text-sm text-brand-600 hover:underline"><ArrowLeft size={16} /> Frente de caixa</Link>} />}
       <div className="mb-4 flex flex-wrap items-end gap-2">
         <Field label="Período">
           <Select value={preset} onChange={(e) => setPreset(e.target.value as Preset)} data-testid="sr-preset">

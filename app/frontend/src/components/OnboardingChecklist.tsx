@@ -30,7 +30,7 @@ export function OnboardingChecklist() {
       { key: 'company', label: 'Complete os dados da empresa (CNPJ, telefone, logo)', to: '/empresa/dados', done: company },
       { key: 'client', label: 'Cadastre ou importe seus clientes', to: '/clientes/novo', done: client },
       segment.retail
-        ? { key: 'first', label: 'Cadastre ou importe seus produtos', to: '/estoque', done: first }
+        ? { key: 'first', label: 'Cadastre ou importe seus produtos', to: '/estoque/produtos', done: first }
         : { key: 'first', label: `Abra a primeira ${segment.orderLabel.toLowerCase()}`, to: '/clientes/ordens?novo=1', done: first },
       { key: 'pay', label: 'Escolha como receber (Pix, cartão, boleto)', to: '/empresa/recebimentos', done: pay },
       { key: 'team', label: 'Convide sua equipe', to: '/empresa/equipe', done: team },

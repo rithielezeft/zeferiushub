@@ -22,7 +22,7 @@ import { Company, Profile } from './pages/Settings'
 import Plans from './pages/Plans'
 import Contracts from './pages/Contracts'
 import { RequireModule, RequirePerm, Upsell } from './components/Access'
-import { ClientsHub, CompanyHub } from './pages/hubs'
+import { ClientsHub, CompanyHub, FinanceHub, SalesHubPage, StockHub } from './pages/hubs'
 import ClientDetail from './pages/ClientDetail'
 import OrdersDashboard from './pages/OrdersDashboard'
 import Reports from './pages/Reports'
@@ -31,7 +31,7 @@ import Integrations from './pages/Integrations'
 import Receivables from './pages/Receivables'
 import Suggestions from './pages/Suggestions'
 import Labels from './pages/Labels'
-import SalesHub from './pages/SalesHub'
+import { CashPage, FinanceResultPage, SalesReportPage, SoldItemsPage } from './pages/FinancePages'
 import ServicePlans from './pages/ServicePlans'
 import Stock from './pages/Stock'
 import Pos from './pages/Pos'
@@ -84,6 +84,11 @@ function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }
 }
 
 /** Mantém links antigos funcionando (inclui ?novo=1). */
+function OldSales() {
+  const { search } = useLocation()
+  return <Navigate to={new URLSearchParams(search).get('aba') === 'relatorio' ? '/financeiro/relatorio-vendas' : '/financeiro/vendidos'} replace />
+}
+
 function Moved({ to }: { to: string }) {
   const { search } = useLocation()
   return <Navigate to={`${to}${search}`} replace />
@@ -127,7 +132,12 @@ export function mount() {
             <Route path="tecnico" element={<RequireModule module="orders"><Technician /></RequireModule>} />
             <Route path="clientes/chamados" element={<RequireModule module="orders"><Tickets /></RequireModule>} />
             <Route path="agenda" element={<RequireModule module="agenda"><Agenda /></RequireModule>} />
-            <Route path="financeiro" element={<RequireModule module="finance"><Finance /></RequireModule>} />
+            <Route path="financeiro" element={<FinanceHub />} />
+            <Route path="financeiro/contas" element={<RequireModule module="finance"><Finance /></RequireModule>} />
+            <Route path="financeiro/resultado" element={<RequireModule module="finance"><FinanceResultPage /></RequireModule>} />
+            <Route path="financeiro/caixas" element={<RequireModule module="sales"><CashPage /></RequireModule>} />
+            <Route path="financeiro/vendidos" element={<RequireModule module="sales"><SoldItemsPage /></RequireModule>} />
+            <Route path="financeiro/relatorio-vendas" element={<RequireModule module="sales"><RequirePerm perm="reports"><SalesReportPage /></RequirePerm></RequireModule>} />
             <Route path="empresa" element={<CompanyHub />} />
             <Route path="empresa/dados" element={<RequirePerm perm="company"><Company /></RequirePerm>} />
             <Route path="empresa/contratos" element={<RequireModule module="contracts"><Contracts /></RequireModule>} />
@@ -138,13 +148,15 @@ export function mount() {
             <Route path="empresa/paginas" element={<RequireRole roles={['owner', 'admin']}><CompanyPages /></RequireRole>} />
             <Route path="empresa/tipos" element={<RequirePerm perm="order_types" min="edit"><OrderTypes /></RequirePerm>} />
             <Route path="empresa/recebimentos" element={<RequireModule module="finance"><Receivables /></RequireModule>} />
-            <Route path="vendas" element={<RequireModule module="sales"><Pos /></RequireModule>} />
-            <Route path="relatorio-vendas" element={<RequireModule module="sales"><SalesHub /></RequireModule>} />
-            <Route path="vendas/relatorio" element={<Navigate to="/relatorio-vendas?aba=relatorio" replace />} />
-            <Route path="vendas/vendidos" element={<Navigate to="/relatorio-vendas" replace />} />
+            <Route path="vendas" element={<RequireModule module="sales"><SalesHubPage /></RequireModule>} />
+            <Route path="vendas/caixa" element={<RequireModule module="sales"><Pos /></RequireModule>} />
+            <Route path="relatorio-vendas" element={<OldSales />} />
+            <Route path="vendas/relatorio" element={<Navigate to="/financeiro/relatorio-vendas" replace />} />
+            <Route path="vendas/vendidos" element={<Navigate to="/financeiro/vendidos" replace />} />
             <Route path="estoque/compras" element={<RequireModule module="stock"><Purchases /></RequireModule>} />
             <Route path="metas" element={<RequirePerm perm="goals"><Goals /></RequirePerm>} />
-            <Route path="estoque" element={<RequireModule module="stock"><Stock /></RequireModule>} />
+            <Route path="estoque" element={<RequireModule module="stock"><StockHub /></RequireModule>} />
+            <Route path="estoque/produtos" element={<RequireModule module="stock"><Stock /></RequireModule>} />
             <Route path="estoque/etiquetas" element={<RequireModule module="stock"><Labels /></RequireModule>} />
             <Route path="empresa/planos-clientes" element={<RequireModule module="contracts"><ServicePlans /></RequireModule>} />
             <Route path="ordens" element={<Moved to="/clientes/ordens" />} />
