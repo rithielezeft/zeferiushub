@@ -2,7 +2,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowLeft, Boxes, Building2, CalendarClock, Check, Clock, Download, Globe, Layers, Lightbulb, Megaphone, RotateCcw, Search, Shield, Sparkles, Users, Wallet,
-  TrendingUp, UserPlus, AlertTriangle, Phone,
+  TrendingUp, UserPlus, AlertTriangle, Phone, Mail, Activity,
 } from 'lucide-react'
 import { TenantModulesModal } from '../components/AdminModules'
 import { api } from '../lib/api'
@@ -24,10 +24,23 @@ interface Overview { by_plan: Record<string, number>; by_status: Record<string, 
 interface TenantRow {
   id: string; name: string; document: string | null; plan: Plan; status: TenantStatus; trial_ends_at: string | null; plan_paid_until?: string | null
   billing_cycle?: 'monthly' | 'yearly'; protected: boolean; created_at: string; members_count: number; segment?: string | null; phone?: string | null; extra_segments?: string[] | null
+  owner_name?: string | null; owner_email?: string | null; owner_last_access?: string | null; last_access?: string | null; emails?: string[]
 }
 interface RequestRow { id: string; tenant_id: string; plan: Plan; created_at: string; status: string; cycle?: string; amount?: number | null; charge_id?: string | null }
 
 const statusTone = { trial: 'amber', active: 'green', suspended: 'red', cancelled: 'slate' } as const
+/** "há 5 min", "há 3 h", "há 12 dias" */
+function ago(iso?: string | null) {
+  if (!iso) return 'nunca acessou'
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (m < 2) return 'agora há pouco'
+  if (m < 60) return `há ${m} min`
+  const h = Math.round(m / 60)
+  if (h < 24) return `há ${h} h`
+  const d = Math.round(h / 24)
+  return d < 60 ? `há ${d} dia${d === 1 ? '' : 's'}` : `em ${fmtDate(iso)}`
+}
+const daysSince = (iso?: string | null) => (iso ? (Date.now() - new Date(iso).getTime()) / 86_400_000 : Infinity)
 const PLAN_COLOR: Record<string, string> = { gratis: 'bg-slate-100 text-slate-700', inicial: 'bg-sky-100 text-sky-800', profissional: 'bg-violet-100 text-violet-800', negocios: 'bg-amber-100 text-amber-800', empresarial: 'bg-emerald-100 text-emerald-800' }
 const PLANS = Object.keys(PLAN_LABEL) as Plan[]
 
@@ -127,7 +140,7 @@ function Bars({ data }: { data: [string, number][] }) {
 }
 
 /* ============================== empresas ============================== */
-type Filter = 'all' | 'active' | 'trial' | 'free' | 'blocked' | 'soon' | 'none' | 'protected'
+type Filter = 'all' | 'active' | 'trial' | 'free' | 'blocked' | 'soon' | 'none' | 'protected' | 'idle'
 export function AdminCompanies() {
   const [rows, setRows] = useState<TenantRow[] | null>(null)
   const [q, setQ] = useState('')
@@ -136,14 +149,19 @@ export function AdminCompanies() {
   const [filter, setFilter] = useState<Filter>('all')
   const [plan, setPlan] = useState('')
   const [seg, setSeg] = useState('')
-  const [sort, setSort] = useState<'recent' | 'name' | 'due' | 'users'>('recent')
+  const [sort, setSort] = useState<'recent' | 'name' | 'due' | 'users' | 'access'>('recent')
   const [modsOf, setModsOf] = useState<TenantRow | null>(null)
   const [editDue, setEditDue] = useState<TenantRow | null>(null)
 
+  // empresas + contatos (dono, e-mails da equipe e último acesso); a busca é feita aqui (nome, e-mail, documento, telefone)
   const load = useCallback(async () => {
-    try { setRows(await api<TenantRow[]>(`/api/admin/tenants${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`)) } catch (err) { setError((err as Error).message) }
-  }, [q])
-  useEffect(() => { const t = setTimeout(load, 300); return () => clearTimeout(t) }, [load])
+    try {
+      const [list, c] = await Promise.all([api<TenantRow[]>('/api/admin/tenants'), supabase.rpc('admin_tenant_contacts')])
+      const by = new Map(((c.data ?? []) as { tenant_id: string; owner_name: string | null; owner_email: string | null; owner_last_access: string | null; last_access: string | null; emails: string[] | null }[]).map((x) => [x.tenant_id, x]))
+      setRows(list.map((t) => { const x = by.get(t.id); return x ? { ...t, owner_name: x.owner_name, owner_email: x.owner_email, owner_last_access: x.owner_last_access, last_access: x.last_access, emails: x.emails ?? [] } : t }))
+    } catch (err) { setError((err as Error).message) }
+  }, [])
+  useEffect(() => { load() }, [load])
 
   async function patch(id: string, values: { plan?: Plan; status?: TenantStatus; protected?: boolean; extend_days?: number; billing_cycle?: 'monthly' | 'yearly'; paid_until?: string; renew?: 'month' | 'year'; no_expiry?: boolean }) {
     setError('')
@@ -159,25 +177,33 @@ export function AdminCompanies() {
   const tests: Record<Filter, (t: TenantRow) => boolean> = {
     all: () => true, active: (t) => t.status === 'active' && paid(t), trial: (t) => t.status === 'trial', free: (t) => t.plan === 'gratis',
     blocked: (t) => t.status === 'suspended' || t.status === 'cancelled', soon: isSoon, none: (t) => paid(t) && !t.plan_paid_until, protected: (t) => t.protected,
+    idle: (t) => daysSince(t.last_access) > 30,
   }
+  const term = q.trim().toLowerCase()
+  const digits = term.replace(/\D/g, '')
+  const hit = (t: TenantRow) => !term || t.name.toLowerCase().includes(term) || (t.owner_name ?? '').toLowerCase().includes(term) || (t.emails ?? []).some((e) => e.toLowerCase().includes(term))
+    || (!!digits && digits.length >= 3 && ((t.document ?? '').replace(/\D/g, '').includes(digits) || (t.phone ?? '').replace(/\D/g, '').includes(digits)))
   const list = useMemo(() => {
-    const l = (rows ?? []).filter((t) => tests[filter](t) && (!plan || t.plan === plan) && (!seg || (t.segment || 'geral') === seg))
+    const l = (rows ?? []).filter((t) => hit(t) && tests[filter](t) && (!plan || t.plan === plan) && (!seg || (t.segment || 'geral') === seg))
     const by = { recent: (a: TenantRow, b: TenantRow) => b.created_at.localeCompare(a.created_at), name: (a: TenantRow, b: TenantRow) => a.name.localeCompare(b.name, 'pt-BR'),
-      due: (a: TenantRow, b: TenantRow) => (a.plan_paid_until ?? '9999').localeCompare(b.plan_paid_until ?? '9999'), users: (a: TenantRow, b: TenantRow) => b.members_count - a.members_count }
+      due: (a: TenantRow, b: TenantRow) => (a.plan_paid_until ?? '9999').localeCompare(b.plan_paid_until ?? '9999'), users: (a: TenantRow, b: TenantRow) => b.members_count - a.members_count,
+      access: (a: TenantRow, b: TenantRow) => (b.last_access ?? '').localeCompare(a.last_access ?? '') }
     return l.sort(by[sort])
-  }, [rows, filter, plan, seg, sort]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, filter, plan, seg, sort, q]) // eslint-disable-line react-hooks/exhaustive-deps
   const count = (f: Filter) => (rows ?? []).filter(tests[f]).length
 
   async function exportCsv() {
     const clean = (s?: string | null) => (s ?? '').replace(/[\r\n;]+/g, ' ')
-    const lines = list.map((t) => [clean(t.name), clean(t.document), PLAN_LABEL[t.plan], STATUS_LABEL[t.status], segmentOf(t.segment).label, t.members_count, fmtDate(t.created_at), t.plan_paid_until ? fmtDate(t.plan_paid_until) : '', t.protected ? 'sim' : 'não', clean(t.phone)].join(';'))
-    const csv = '﻿' + ['Empresa;CPF/CNPJ;Plano;Situação;Ramo;Usuários;Desde;Vencimento;Protegida;Telefone', ...lines].join('\n')
+    const lines = list.map((t) => [clean(t.name), clean(t.document), PLAN_LABEL[t.plan], STATUS_LABEL[t.status], segmentOf(t.segment).label, t.members_count, fmtDate(t.created_at), t.plan_paid_until ? fmtDate(t.plan_paid_until) : '', t.protected ? 'sim' : 'não', clean(t.phone),
+      clean(t.owner_name), clean(t.owner_email), clean((t.emails ?? []).join(', ')), t.last_access ? new Date(t.last_access).toLocaleString('pt-BR') : 'nunca'].join(';'))
+    const csv = '﻿' + ['Empresa;CPF/CNPJ;Plano;Situação;Ramo;Usuários;Desde;Vencimento;Protegida;Telefone;Dono;E-mail do dono;E-mails da equipe;Último acesso', ...lines].join('\n')
     await saveFile(`empresas-${new Date().toISOString().slice(0, 10)}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' })).catch((e) => setError((e as Error).message))
   }
 
   const CHIPS: [Filter, string, string][] = [
     ['all', 'Todas', 'bg-slate-700'], ['active', 'Ativas (pagas)', 'bg-emerald-600'], ['trial', 'Em teste', 'bg-amber-500'], ['free', 'Grátis', 'bg-slate-500'],
     ['blocked', 'Bloqueadas', 'bg-red-600'], ['soon', 'Vencem em 7 dias ou vencidas', 'bg-orange-600'], ['none', 'Pagas sem vencimento', 'bg-sky-600'], ['protected', 'Protegidas', 'bg-indigo-600'],
+    ['idle', 'Sem acesso há 30 dias', 'bg-rose-600'],
   ]
   return (
     <>
@@ -196,11 +222,11 @@ export function AdminCompanies() {
         <div className="flex flex-wrap gap-2">
           <div className="relative min-w-[220px] flex-1">
             <Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <Input placeholder="Buscar empresa pelo nome" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" data-testid="companies-search" />
+            <Input placeholder="Buscar por empresa, dono, e-mail, CNPJ ou telefone" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" data-testid="companies-search" />
           </div>
           <Select value={plan} onChange={(e) => setPlan(e.target.value)} className="sm:w-44" aria-label="Plano" data-testid="companies-plan"><option value="">Todos os planos</option>{PLANS.map((p) => <option key={p} value={p}>{PLAN_LABEL[p]}</option>)}</Select>
           <Select value={seg} onChange={(e) => setSeg(e.target.value)} className="sm:w-52" aria-label="Ramo" data-testid="companies-segment"><option value="">Todos os ramos</option>{SEGMENT_LIST.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</Select>
-          <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="sm:w-48" aria-label="Ordem"><option value="recent">Mais recentes</option><option value="name">Nome (A–Z)</option><option value="due">Vencimento mais próximo</option><option value="users">Mais usuários</option></Select>
+          <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="sm:w-48" aria-label="Ordem"><option value="recent">Mais recentes</option><option value="name">Nome (A–Z)</option><option value="due">Vencimento mais próximo</option><option value="users">Mais usuários</option><option value="access">Último acesso</option></Select>
         </div>
       </Card>
 
@@ -239,6 +265,17 @@ function CompanyCard({ t, patch, setNotice, onDue, onModules }: {
             <span>desde {fmtDate(t.created_at)}</span>
             {t.phone && <span><Phone size={11} className="mr-0.5 inline" />{t.phone}</span>}
           </p>
+          <div className="mt-1.5 flex flex-col gap-0.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs ring-1 ring-slate-100" data-testid="company-contact">
+            {t.owner_email ? (
+              <span className="flex min-w-0 items-center gap-1.5 text-slate-700"><Mail size={12} className="shrink-0 text-slate-400" />
+                <span className="truncate">{t.owner_name ? <b className="font-semibold">{t.owner_name} · </b> : null}<a href={`mailto:${t.owner_email}`} className="text-brand-700 hover:underline" data-testid="company-email">{t.owner_email}</a></span>
+                {(t.emails?.length ?? 0) > 1 && <span className="shrink-0 rounded bg-white px-1 text-[10px] text-slate-500 ring-1 ring-slate-200" title={(t.emails ?? []).join('\n')}>+{(t.emails!.length - 1)} na equipe</span>}
+              </span>
+            ) : <span className="text-slate-400">Sem dono cadastrado</span>}
+            <span className={`flex items-center gap-1.5 ${daysSince(t.last_access) <= 1 ? 'text-emerald-700' : daysSince(t.last_access) <= 30 ? 'text-amber-700' : 'text-red-600'}`} title={t.last_access ? new Date(t.last_access).toLocaleString('pt-BR') : undefined} data-testid="company-last-access">
+              <Activity size={12} className="shrink-0" /> Último acesso: <b>{ago(t.last_access)}</b>{t.owner_last_access && t.owner_last_access !== t.last_access ? <span className="text-slate-500"> · dono {ago(t.owner_last_access)}</span> : null}
+            </span>
+          </div>
           {!free && <PaidExpiry t={t} />}
           {free && !t.protected && (
             <p className="mt-1 flex items-center gap-1 text-xs text-amber-700"><Clock size={12} />

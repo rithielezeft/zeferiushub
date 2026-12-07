@@ -78,6 +78,7 @@
     --color-fuchsia-700: oklch(51.8% 0.253 323.949);
     --color-rose-50: oklch(96.9% 0.015 12.422);
     --color-rose-200: oklch(89.2% 0.058 10.001);
+    --color-rose-600: oklch(58.6% 0.253 17.585);
     --color-rose-700: oklch(51.4% 0.222 16.935);
     --color-slate-50: oklch(98.4% 0.003 247.858);
     --color-slate-100: oklch(96.8% 0.007 247.896);
@@ -1591,6 +1592,9 @@
   .bg-rose-50 {
     background-color: var(--color-rose-50);
   }
+  .bg-rose-600 {
+    background-color: var(--color-rose-600);
+  }
   .bg-sky-50 {
     background-color: var(--color-sky-50);
   }
@@ -2501,6 +2505,9 @@
   }
   .ring-slate-50 {
     --tw-ring-color: var(--color-slate-50);
+  }
+  .ring-slate-100 {
+    --tw-ring-color: var(--color-slate-100);
   }
   .ring-slate-200 {
     --tw-ring-color: var(--color-slate-200);

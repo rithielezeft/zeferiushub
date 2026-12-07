@@ -107,6 +107,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe()
   }, [load])
 
+  // último acesso (admin da plataforma vê): avisa ao entrar, a cada 5 min e quando a aba volta ao foco
+  const uid = session?.user?.id
+  useEffect(() => {
+    if (!uid) return
+    const touch = () => { if (document.visibilityState === 'visible') supabase.rpc('touch_last_seen').then(() => {}, () => {}) }
+    touch()
+    const id = window.setInterval(touch, 300_000)
+    document.addEventListener('visibilitychange', touch)
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', touch) }
+  }, [uid])
+
   const current = useMemo(
     () => memberships.find((m) => m.tenant.id === tenantId) ?? memberships[0] ?? null,
     [memberships, tenantId],
