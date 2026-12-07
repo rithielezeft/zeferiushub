@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowLeft, Barcode, Check, Eraser, Layers, Printer, Ruler, Search, Tag, Wand2 } from 'lucide-react'
+import { ArrowLeft, Barcode, Check, ChevronDown, ChevronRight, Eraser, Layers, PackageOpen, Printer, Ruler, Search, Tag, Wand2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { brl } from '../lib/format'
@@ -29,6 +29,9 @@ export default function Labels() {
   const [skip, setSkip] = useState('')
   const [q, setQ] = useState('')
   const [onlyChosen, setOnlyChosen] = useState(false)
+  const [view, setView] = useState<'all' | 'nolabel' | 'nocode' | 'boxes' | 'stock'>('all')
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [bulkQty, setBulkQty] = useState('')
   const [logo, setLogo] = useState<string | null>(null)
   const [err, setErr] = useState('')
 
@@ -43,6 +46,13 @@ export default function Labels() {
   // produtos que vão para a etiqueta: variações aparecem uma a uma; o produto "pai" com variações não
   const parents = useMemo(() => new Set((list ?? []).filter((p) => p.parent_id && p.active).map((p) => p.parent_id as string)), [list])
   const items = useMemo(() => (list ?? []).filter((p) => p.active && !parents.has(p.id)), [list, parents])
+  // variações de cada produto e caixas fechadas (o código do produto principal vende a caixa inteira)
+  const kidsOf = useMemo(() => { const m = new Map<string, Product[]>(); for (const p of list ?? []) if (p.parent_id && p.active) m.set(p.parent_id, [...(m.get(p.parent_id) ?? []), p]); for (const v of m.values()) v.sort((a, b) => a.number - b.number); return m }, [list])
+  const isBox = (p: Product) => (kidsOf.get(p.id) ?? []).some((k) => Number(k.pack_qty) > 0)
+  const boxPieces = (p: Product) => (kidsOf.get(p.id) ?? []).reduce((t, k) => t + Number(k.pack_qty || 0), 0)
+  const boxPrice = (p: Product) => (kidsOf.get(p.id) ?? []).reduce((t, k) => t + Number(k.pack_qty || 0) * Number(k.price), 0)
+  const boxes = useMemo(() => (list ?? []).filter((p) => !p.parent_id && p.active && isBox(p)), [list, kidsOf]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pool = useMemo(() => [...items, ...boxes], [items, boxes])
   // ?produto=ID vindo do estoque: já marca 1 etiqueta (ou 1 de cada variação)
   useEffect(() => {
     // ?produto=ID ou vários separados por vírgula (seleção em massa no estoque)
@@ -54,13 +64,40 @@ export default function Labels() {
   }, [loc.search, list]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const t = q.trim().toLowerCase()
-  const shown = items.filter((p) => (!onlyChosen || Number(qty[p.id] || 0) > 0) && (!t || p.name.toLowerCase().includes(t) || (p.barcode ?? '').includes(t) || (p.brand ?? '').toLowerCase().includes(t) || productCode(p.number).toLowerCase() === t))
+  const textOk = (p: Product) => !t || p.name.toLowerCase().includes(t) || (p.barcode ?? '').includes(t) || (p.brand ?? '').toLowerCase().includes(t) || productCode(p.number).toLowerCase() === t
+  const viewOk = (p: Product) => view === 'nolabel' ? !p.label_printed_at : view === 'nocode' ? !p.barcode : view === 'stock' ? Number(p.stock_qty) > 0 : true
+  const rowOk = (p: Product) => (!onlyChosen || Number(qty[p.id] || 0) > 0) && viewOk(p)
+  // linhas da lista: produto simples, ou grupo (produto principal com as variações e, se for caixa, a caixa inteira)
+  type Row = { kind: 'single'; p: Product } | { kind: 'group'; parent: Product; kids: Product[]; box: boolean }
+  const rows: Row[] = useMemo(() => {
+    const out: Row[] = []
+    for (const p of list ?? []) {
+      if (p.parent_id) continue
+      const ks = kidsOf.get(p.id)
+      if (ks?.length) {
+        const box = isBox(p)
+        if (view === 'boxes' && !box) continue
+        const parentHit = textOk(p)
+        const kids = ks.filter((k) => (parentHit || textOk(k)) && rowOk(k))
+        const boxRow = box && (parentHit || kids.length > 0) && rowOk(p)
+        if (kids.length || boxRow) out.push({ kind: 'group', parent: p, kids, box: boxRow })
+      } else if (p.active && view !== 'boxes' && textOk(p) && rowOk(p)) out.push({ kind: 'single', p })
+    }
+    return out
+  }, [list, kidsOf, q, view, onlyChosen, qty]) // eslint-disable-line react-hooks/exhaustive-deps
+  // itens marcáveis visíveis (para "1 de cada", "uma por peça" e "marcar todos")
+  const shown = rows.flatMap((r) => (r.kind === 'single' ? [r.p] : [...(r.box ? [r.parent] : []), ...r.kids]))
+  const marked = (id: string) => Math.floor(Number(qty[id] || 0)) > 0
+  const allMarked = shown.length > 0 && shown.every((p) => marked(p.id))
+  const toggle = (ps: Product[], on: boolean) => setQty((x) => { const n = { ...x }; for (const p of ps) { if (on) { if (!marked(p.id)) n[p.id] = '1' } else delete n[p.id] } return n })
   const codeOf = (p: Product) => p.barcode || productCode(p.number)
-  const toItem = (p: Product): LabelItem => ({
+  const toItem = (p: Product): LabelItem => isBox(p) && !p.parent_id ? ({
+    name: `${p.name} · caixa fechada`, price: boxPrice(p), code: codeOf(p), brand: p.brand, attrs: `Caixa com ${boxPieces(p).toLocaleString('pt-BR')} peças`, variant: null, base: p.name,
+  }) : ({
     name: p.name, price: Number(p.price), code: codeOf(p), brand: p.brand, attrs: Object.values(p.attributes ?? {}).filter(Boolean).slice(0, 2).join(' · '),
     variant: p.variant_label ?? null, base: p.variant_label && p.name.endsWith(` - ${p.variant_label}`) ? p.name.slice(0, -(p.variant_label.length + 3)) : p.name,
   })
-  const chosen = items.filter((p) => Math.floor(Number(qty[p.id] || 0)) > 0)
+  const chosen = pool.filter((p) => Math.floor(Number(qty[p.id] || 0)) > 0)
   const labelItems = chosen.flatMap((p) => Array.from({ length: Math.floor(Number(qty[p.id])) }, () => toItem(p)))
   const total = labelItems.length
   const per = perPage(tpl)
@@ -73,7 +110,7 @@ export default function Labels() {
   const scale = Math.min(1, 520 / (((tpl.kind === 'sheet' ? tpl.pageW! : rollWidth(tpl)) * 96) / 25.4 + 20))
 
   // sem código de barras: a etiqueta sairia com o código interno (P00012); melhor gerar um EAN-13 de verdade
-  const missing = (chosen.length ? chosen : items).filter((p) => !p.barcode)
+  const missing = (chosen.length ? chosen : pool).filter((p) => !p.barcode)
   const [genBusy, setGenBusy] = useState(false)
   const [genMsg, setGenMsg] = useState('')
   async function genCodes() {
@@ -99,6 +136,8 @@ export default function Labels() {
     if (!doc || !frame.contentWindow) { frame.remove(); return setErr('O navegador bloqueou a impressão.') }
     doc.open(); doc.write(html); doc.close()
     setTimeout(() => { try { frame.contentWindow?.focus(); frame.contentWindow?.print() } catch { setErr('Não foi possível abrir a impressão.') } setTimeout(() => frame.remove(), 60000) }, 400)
+    // marca como "com etiqueta" (filtro Sem etiqueta)
+    if (current) supabase.rpc('mark_labels_printed', { p_tenant: current.tenant.id, p_ids: chosen.map((p) => p.id) }).then(() => reload())
   }
 
   const setC = (k: keyof LabelTemplate, v: string) => setCustom((c) => ({ ...c, [k]: k === 'kind' ? v : Math.max(0, Number(v.replace(',', '.')) || 0) }))
@@ -171,14 +210,49 @@ export default function Labels() {
                   <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar produto, marca ou código" className="min-h-[44px] flex-1 bg-transparent text-sm outline-none" style={{ background: 'transparent' }} data-testid="label-search" /></label>
                 <label className="flex shrink-0 items-center gap-1.5 text-sm"><input type="checkbox" checked={onlyChosen} onChange={(e) => setOnlyChosen(e.target.checked)} /> Só escolhidos</label>
               </div>
-              <ul className="max-h-[50vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200" data-testid="label-products">
-                {shown.slice(0, 300).map((p) => (
-                  <li key={p.id} className="flex items-center gap-3 px-3 py-2">
-                    <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{p.name}</span><span className="block text-xs text-slate-500">{codeOf(p)} · {brl(Number(p.price))} · estoque {Number(p.stock_qty).toLocaleString('pt-BR')}</span></span>
-                    <Input className="w-20 text-right" inputMode="numeric" placeholder="0" value={qty[p.id] ?? ''} onChange={(e) => setQty((x) => ({ ...x, [p.id]: e.target.value.replace(/\D/g, '') }))} aria-label={`Etiquetas de ${p.name}`} data-testid="label-qty" />
-                  </li>
+              <div className="flex flex-wrap gap-1.5" data-testid="label-views">
+                {([['all', 'Todos'], ['nolabel', `Sem etiqueta (${pool.filter((p) => !p.label_printed_at).length})`], ['nocode', `Sem código de barras (${pool.filter((p) => !p.barcode).length})`], ['boxes', `Caixas fechadas (${boxes.length})`], ['stock', 'Com estoque']] as const).map(([k, l]) => (
+                  <button key={k} type="button" onClick={() => setView(k)} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${view === k ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`} data-testid={`label-view-${k}`}>{l}</button>
                 ))}
-                {shown.length === 0 && <li className="p-4 text-center text-sm text-slate-500">Nenhum produto.</li>}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm ring-1 ring-slate-200">
+                <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={allMarked} onChange={() => toggle(shown, !allMarked)} className="h-4 w-4 accent-brand-600" data-testid="label-check-all" /> Marcar todos da lista ({shown.length})</label>
+                <span className="ml-auto flex items-center gap-1.5">
+                  <span className="text-xs text-slate-500">Etiquetas para cada marcado:</span>
+                  <Input className="h-8 w-16 py-1 text-right" inputMode="numeric" placeholder="1" value={bulkQty} onChange={(e) => setBulkQty(e.target.value.replace(/\D/g, ''))} data-testid="label-bulk-qty" />
+                  <Button variant="secondary" className="px-2.5 py-1 text-xs" disabled={!chosen.length || !Number(bulkQty)} onClick={() => setQty((x) => ({ ...x, ...Object.fromEntries(chosen.map((p) => [p.id, bulkQty])) }))} data-testid="label-bulk-apply">Aplicar</Button>
+                </span>
+              </div>
+              <ul className="max-h-[55vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200" data-testid="label-products">
+                {rows.slice(0, 300).map((r) => r.kind === 'single' ? (
+                  <ProductRow key={r.p.id} p={r.p} code={codeOf(r.p)} qty={qty[r.p.id] ?? ''} onQty={(v) => setQty((x) => ({ ...x, [r.p.id]: v }))} />
+                ) : (() => {
+                  const isOpen = open[r.parent.id] ?? (!!t || view !== 'all' || onlyChosen)
+                  const sel = [...r.kids, ...(r.box ? [r.parent] : [])]
+                  const all = sel.length > 0 && sel.every((p) => marked(p.id))
+                  return (
+                    <li key={r.parent.id} data-testid="label-group">
+                      <div className="flex items-center gap-2 bg-slate-50/70 px-3 py-2">
+                        <input type="checkbox" checked={all} onChange={() => toggle(r.kids, !r.kids.every((k) => marked(k.id)))} className="h-4 w-4 accent-brand-600" aria-label={`Marcar as variações de ${r.parent.name}`} data-testid="label-group-check" />
+                        <button type="button" onClick={() => setOpen((o) => ({ ...o, [r.parent.id]: !isOpen }))} className="flex min-w-0 flex-1 items-center gap-2 text-left" data-testid="label-group-toggle">
+                          {isOpen ? <ChevronDown size={16} className="shrink-0 text-slate-400" /> : <ChevronRight size={16} className="shrink-0 text-slate-400" />}
+                          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{r.parent.name}</span>
+                            <span className="block text-xs text-slate-500">{r.kids.length} variações{isBox(r.parent) ? <> · <b className="text-amber-700">caixa fechada com {boxPieces(r.parent).toLocaleString('pt-BR')} peças</b></> : null}</span></span>
+                        </button>
+                        <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-xs text-slate-600 ring-1 ring-slate-200">{sel.filter((p) => marked(p.id)).length}/{sel.length}</span>
+                      </div>
+                      {isOpen && (
+                        <ul className="ml-5 border-l-2 border-brand-100">
+                          {r.box && <ProductRow p={r.parent} code={codeOf(r.parent)} qty={qty[r.parent.id] ?? ''} onQty={(v) => setQty((x) => ({ ...x, [r.parent.id]: v }))}
+                            title={<><PackageOpen size={14} className="text-amber-600" /> Caixa fechada inteira</>} sub={`${codeOf(r.parent)} · ${brl(boxPrice(r.parent))} · bipar vende a caixa toda`} testid="label-box-row" />}
+                          {r.kids.map((k) => <ProductRow key={k.id} p={k} code={codeOf(k)} qty={qty[k.id] ?? ''} onQty={(v) => setQty((x) => ({ ...x, [k.id]: v }))}
+                            title={<>{k.variant_label}{k.variant_size ? <span className="font-normal text-slate-500"> {k.variant_size}</span> : null}{Number(k.pack_qty) > 0 ? <span className="text-xs font-normal text-slate-500"> · {Number(k.pack_qty)} na caixa</span> : null}</>} />)}
+                        </ul>
+                      )}
+                    </li>
+                  )
+                })())}
+                {rows.length === 0 && <li className="p-4 text-center text-sm text-slate-500">{view === 'nolabel' ? 'Todos os produtos já têm etiqueta impressa.' : view === 'boxes' ? 'Nenhuma caixa fechada com variações.' : 'Nenhum produto.'}</li>}
               </ul>
             </Card>
           </div>
@@ -254,5 +328,21 @@ function ModelPicker({ value, onChange }: { value: string; onChange: (id: string
         {list.length === 0 && words.length > 0 && <li className="p-3 text-center text-sm text-slate-500">Nenhum modelo com “{q}”. Use “Medida própria” com as medidas da sua etiqueta.</li>}
       </ul>
     </div>
+  )
+}
+
+function ProductRow({ p, code, qty, onQty, title, sub, testid }: { p: Product; code: string; qty: string; onQty: (v: string) => void; title?: ReactNode; sub?: string; testid?: string }) {
+  const on = Math.floor(Number(qty || 0)) > 0
+  return (
+    <li className={`flex items-center gap-3 px-3 py-2 ${on ? 'bg-brand-50/50' : ''}`} data-testid={testid ?? 'label-row'}>
+      <input type="checkbox" checked={on} onChange={() => onQty(on ? '' : '1')} className="h-4 w-4 shrink-0 accent-brand-600" aria-label={`Marcar ${p.name}`} data-testid="label-check" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 truncate text-sm font-medium">{title ?? p.name}</span>
+        <span className="block text-xs text-slate-500">{sub ?? `${code} · ${brl(Number(p.price))} · estoque ${Number(p.stock_qty).toLocaleString('pt-BR')}`}
+          {!p.label_printed_at && <span className="ml-1.5 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800">sem etiqueta</span>}
+          {!p.barcode && <span className="ml-1 rounded bg-red-100 px-1 text-[10px] font-semibold text-red-700">sem código</span>}</span>
+      </span>
+      <Input className="w-20 text-right" inputMode="numeric" placeholder="0" value={qty} onChange={(e) => onQty(e.target.value.replace(/\D/g, ''))} aria-label={`Etiquetas de ${p.name}`} data-testid="label-qty" />
+    </li>
   )
 }

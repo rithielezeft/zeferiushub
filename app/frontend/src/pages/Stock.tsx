@@ -18,6 +18,7 @@ export interface Product {
   pricing?: { margin: number; tax: number; card: number; other: number } | null
   /** 'ingredient' = insumo (delivery): não aparece no caixa nem na lista de produtos */
   kind?: 'product' | 'ingredient'; channel_prices?: Record<string, number>; recipe_yield?: number
+  label_printed_at?: string | null
 }
 /** Unidades de caixa/pacote: aceitam "unidades na caixa fechada". */
 export const PACK_UNITS = ['cx', 'pct', 'fardo', 'kit', 'dz']
