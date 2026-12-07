@@ -45,9 +45,11 @@ export default function Labels() {
   const items = useMemo(() => (list ?? []).filter((p) => p.active && !parents.has(p.id)), [list, parents])
   // ?produto=ID vindo do estoque: já marca 1 etiqueta (ou 1 de cada variação)
   useEffect(() => {
-    const id = new URLSearchParams(loc.search).get('produto')
-    if (!id || !list) return
-    const chosen = parents.has(id) ? items.filter((p) => p.parent_id === id) : items.filter((p) => p.id === id)
+    // ?produto=ID ou vários separados por vírgula (seleção em massa no estoque)
+    const raw = new URLSearchParams(loc.search).get('produto')
+    if (!raw || !list) return
+    const ids = new Set(raw.split(',').filter(Boolean))
+    const chosen = items.filter((p) => ids.has(p.id) || (!!p.parent_id && ids.has(p.parent_id)))
     if (chosen.length) { setQty(Object.fromEntries(chosen.map((p) => [p.id, '1']))); setOnlyChosen(true) }
   }, [loc.search, list]) // eslint-disable-line react-hooks/exhaustive-deps
 

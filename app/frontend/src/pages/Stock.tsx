@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine, Barcode, Camera, History, ImagePlus, Package, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Sparkles, Tag, Trash2, Truck, Upload, Wand2, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Barcode, Camera, CircleCheck, CircleOff, Eraser, History, ImagePlus, Package, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Sparkles, Tag, Trash2, Truck, Upload, Wand2, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
@@ -61,6 +61,10 @@ export default function Stock() {
   const [scanMode, setScanMode] = useState<'find' | 'in' | 'out'>('find')
   const [importing, setImporting] = useState(false)
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
+  // seleção para ações em massa (produtos principais; a ação vale também para as variações)
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [bulk, setBulk] = useState<BulkAction | null>(null)
+  const toggleSel = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   // atalhos vindos da central do Estoque e da busca: ?novo=1, ?importar=1, ?filtro=baixo, ?p=ID
   const [params, setParams] = useSearchParams()
   useEffect(() => {
@@ -93,6 +97,23 @@ export default function Stock() {
   }
   const visible = all.filter((p) => !p.parent_id && (activeKids(p).length ? (match({ ...p, stock_qty: activeKids(p).reduce((s, c) => s + Number(c.stock_qty), 0), active: p.active }) || (kids.get(p.id) ?? []).some(match)) : match(p)))
   const autoOpen = !!q.trim() || filter !== 'all' || !!brand || !!category
+  const allSel = visible.length > 0 && visible.every((p) => sel.has(p.id))
+  async function runBulk(action: BulkAction, qty?: number, reason?: string) {
+    if (!current) return
+    const ids = [...sel]
+    if (action === 'labels') { navigate(`/estoque/etiquetas?produto=${ids.join(',')}`); return }
+    const { data, error } = await supabase.rpc('bulk_products', { p_tenant: current.tenant.id, p_ids: ids, p_action: action, p_qty: qty ?? null, p_reason: reason ?? null })
+    setBulk(null)
+    if (error) {
+      const m = error.message.replace(/^.*?ERROR:\s*/, '')
+      return setNotice({ kind: 'error', text: action === 'delete' && /foreign|viola|referenc/i.test(m) ? 'Alguns produtos não puderam ser excluídos porque têm vendas ou compras ligadas. Inative em vez de excluir.' : m })
+    }
+    const n = (data as { count: number }).count
+    const txt: Record<string, string> = { activate: `${n} produto(s) ativado(s).`, deactivate: `${n} produto(s) inativado(s).`, delete: `${n} produto(s) excluído(s).`, zero: `Estoque zerado em ${n} item(ns). Fica no histórico.`, add: `Entrada de ${qtyFmt(qty ?? 0)} em ${n} item(ns). Fica no histórico.` }
+    setNotice({ kind: 'success', text: txt[action] })
+    setSel(new Set())
+    reload()
+  }
   const active = all.filter((p) => p.active)
   const units = active.reduce((s, p) => s + Math.max(0, Number(p.stock_qty)), 0)
   const costValue = active.reduce((s, p) => s + Math.max(0, Number(p.stock_qty)) * Number(p.cost), 0)
@@ -234,11 +255,33 @@ export default function Stock() {
           text={all.length ? undefined : `Cadastre produtos com foto, preço e código de barras, escaneie com o celular ou importe a planilha que você já tem.${segment.retail ? '' : ' Peças e materiais cadastrados aqui podem ser usados nas OS e saem do estoque sozinhos.'}`}
           action={canEdit && !all.length && <Button onClick={() => setEditing({})}><Plus size={18} /> Cadastrar produto</Button>} />
       ) : (
+        <>
+        {canEdit && (
+          <div className={`sticky top-0 z-20 mb-2 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-sm ring-1 ${sel.size ? 'bg-brand-600 text-white ring-brand-600 shadow-lg' : 'bg-white ring-slate-200'}`} data-testid="bulk-bar">
+            <label className="flex items-center gap-2 font-medium">
+              <input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set([...sel].filter((id) => !visible.some((p) => p.id === id))) : new Set([...sel, ...visible.map((p) => p.id)]))} className="h-5 w-5 accent-brand-600" data-testid="stock-check-all" />
+              {sel.size ? <span data-testid="bulk-count">{sel.size} selecionado(s)</span> : <span className="text-slate-600">Selecionar todos ({visible.length})</span>}
+            </label>
+            {sel.size > 0 && (
+              <div className="ml-auto flex flex-wrap gap-1.5">
+                <BulkBtn icon={CircleCheck} label="Ativar" onClick={() => runBulk('activate')} testid="bulk-activate" />
+                <BulkBtn icon={CircleOff} label="Inativar" onClick={() => runBulk('deactivate')} testid="bulk-deactivate" />
+                <BulkBtn icon={Tag} label="Etiquetas" onClick={() => runBulk('labels')} testid="bulk-labels" />
+                <BulkBtn icon={ArrowDownToLine} label="Adicionar estoque" onClick={() => setBulk('add')} testid="bulk-add" />
+                <BulkBtn icon={Eraser} label="Zerar estoque" onClick={() => setBulk('zero')} testid="bulk-zero" />
+                <BulkBtn icon={Trash2} label="Excluir" onClick={() => setBulk('delete')} testid="bulk-delete" danger />
+                <button type="button" onClick={() => setSel(new Set())} className="rounded-lg px-2 py-1 text-white/90 hover:bg-white/10" aria-label="Limpar seleção" data-testid="bulk-clear"><X size={16} /></button>
+              </div>
+            )}
+          </div>
+        )}
         <Card className="divide-y divide-slate-100" data-testid="stock-list">
           {visible.map((p) => {
             const vs = activeKids(p)
             if (!vs.length) return (
-            <div key={p.id} className="flex items-center gap-3 p-3">              <button onClick={() => setEditing(p)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+            <div key={p.id} className={`flex items-center gap-3 p-3 ${sel.has(p.id) ? 'bg-brand-50/60' : ''}`}>
+              {canEdit && <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggleSel(p.id)} className="h-5 w-5 shrink-0 accent-brand-600" aria-label={`Selecionar ${p.name}`} data-testid="stock-check" />}
+              <button onClick={() => setEditing(p)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                 <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
                   {p.image ? <img src={p.image} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package size={22} className="text-slate-400" />}
                 </span>
@@ -272,8 +315,9 @@ export default function Stock() {
             const isOpen = open[p.id] ?? autoOpen
             const shown = autoOpen ? vs.filter(match).length ? vs.filter(match) : vs : vs
             return (
-              <div key={p.id} data-testid="stock-group">
+              <div key={p.id} data-testid="stock-group" className={sel.has(p.id) ? 'bg-brand-50/60' : ''}>
                 <div className="flex items-center gap-3 p-3">
+                  {canEdit && <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggleSel(p.id)} className="h-5 w-5 shrink-0 accent-brand-600" aria-label={`Selecionar ${p.name} e variações`} data-testid="stock-check" />}
                   <button onClick={() => setEditing(p)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                     <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
                       {p.image ? <img src={p.image} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package size={22} className="text-slate-400" />}
@@ -314,8 +358,10 @@ export default function Stock() {
             )
           })}
         </Card>
+        </>
       )}
 
+      {bulk && <BulkModal action={bulk} count={sel.size} names={all.filter((p) => sel.has(p.id)).slice(0, 5).map((p) => p.name)} onConfirm={(q, r) => runBulk(bulk, q, r)} onClose={() => setBulk(null)} />}
       {moving && <MoveModal product={moving.p} kind={moving.kind} onClose={(c) => { setMoving(null); if (c) reload() }} />}
       {history && <HistoryModal product={history} onClose={() => setHistory(null)} />}
       {scanning && (
@@ -386,6 +432,41 @@ export function HistoryModal({ product, onClose }: { product: Product; onClose: 
           ))}
         </ul>
       )}
+    </Modal>
+  )
+}
+
+type BulkAction = 'activate' | 'deactivate' | 'delete' | 'zero' | 'add' | 'labels'
+function BulkBtn({ icon: Icon, label, onClick, testid, danger }: { icon: typeof Tag; label: string; onClick: () => void; testid: string; danger?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} data-testid={testid}
+      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${danger ? 'bg-red-500 text-white hover:bg-red-600' : 'bg-white/15 text-white hover:bg-white/25'}`}>
+      <Icon size={14} /> {label}
+    </button>
+  )
+}
+function BulkModal({ action, count, names, onConfirm, onClose }: { action: BulkAction; count: number; names: string[]; onConfirm: (qty?: number, reason?: string) => Promise<void>; onClose: () => void }) {
+  const [qty, setQty] = useState('')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const title = action === 'add' ? 'Adicionar estoque' : action === 'zero' ? 'Zerar estoque' : 'Excluir produtos'
+  const list = `${names.join(', ')}${count > names.length ? ` e mais ${count - names.length}` : ''}`
+  async function go() { setBusy(true); await onConfirm(action === 'add' ? num(qty) : undefined, reason.trim() || undefined); setBusy(false) }
+  return (
+    <Modal open title={`${title} · ${count} produto(s)`} onClose={onClose}>
+      <div className="flex flex-col gap-3" data-testid="bulk-modal">
+        <p className="text-sm text-slate-600">{list}</p>
+        {action === 'add' && <>
+          <Field label="Quantidade para somar em cada produto"><Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="Ex.: 10" autoFocus data-testid="bulk-qty" /></Field>
+          <p className="-mt-1 text-xs text-slate-500">Produto com variações recebe a quantidade em cada variação.</p>
+        </>}
+        {action === 'zero' && <Alert kind="info">O saldo de cada produto (e de cada variação) vai para zero. Cada ajuste fica no histórico de movimentações.</Alert>}
+        {action === 'delete' && <Alert>Os produtos, as variações e o histórico de movimentações serão apagados. Para manter o histórico, use <b>Inativar</b>.</Alert>}
+        {action !== 'delete' && <Field label="Motivo (opcional)"><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder={action === 'add' ? 'Ex.: Chegada do fornecedor' : 'Ex.: Inventário'} /></Field>}
+        <Button onClick={go} loading={busy} disabled={action === 'add' && !(num(qty) > 0)} className={action === 'delete' ? 'bg-red-600 hover:bg-red-700' : ''} data-testid="bulk-confirm">
+          {action === 'add' ? `Somar ${qty || '0'} em cada` : action === 'zero' ? 'Zerar estoque' : `Excluir ${count} produto(s)`}
+        </Button>
+      </div>
     </Modal>
   )
 }
