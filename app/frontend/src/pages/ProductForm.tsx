@@ -28,44 +28,59 @@ type Tab = 'dados' | 'preco' | 'variacoes'
 interface VarRow { key: string; id?: string; label: string; size: string; name: string; price: string; cost: string; barcode: string; stock: string; min: string; pack: string; current?: number; custom?: boolean }
 interface Supplier { id: string; name: string }
 const rid = () => Math.random().toString(36).slice(2)
+/** passa dados para a próxima tela do cadastro (aba atual, aviso, cópia) sem depender do histórico do navegador */
+const handoff: { to: string; data: { draft?: Draft; tab?: Tab; notice?: string } } = { to: '', data: {} }
+function goWith(navigate: (to: string, o?: { replace?: boolean }) => void, to: string, data: typeof handoff.data, replace = false) {
+  handoff.to = to; handoff.data = data
+  navigate(to, { replace })
+}
 
 /** Estoque → Produto: cadastro completo em abas, com resumo ao lado, ajuda nos campos e tour guiado. */
 export default function ProductForm() {
   const { id } = useParams()
-  const { search } = useLocation()
+  const { pathname, search } = useLocation()
+  const nav = handoff.to === pathname + search ? handoff.data : {}
   const { list, reload } = useProducts()
   const q = new URLSearchParams(search)
   const dupId = q.get('duplicar')
-  if (!list) return <div className="py-16"><Spinner /></div>
-  const product = id && id !== 'novo' ? list.find((p) => p.id === id) ?? null : null
+  const product = list && id && id !== 'novo' ? list.find((p) => p.id === id) ?? null : null
+  // produto recém-criado ainda fora da lista: recarrega uma vez antes de dizer que não existe
+  const [retried, setRetried] = useState('')
+  useEffect(() => { if (list && id && id !== 'novo' && !product && retried !== id) { setRetried(id); reload() } }, [list, id, product, retried, reload])
+  if (!list || (id && id !== 'novo' && !product && retried !== id)) return <div className="py-16"><Spinner /></div>
   if (id && id !== 'novo' && !product) return <Alert>Produto não encontrado. <Link to="/estoque/produtos" className="underline">Voltar para os produtos</Link></Alert>
   const source = product ?? (dupId ? list.find((p) => p.id === dupId) ?? null : null)
   const variants = source ? list.filter((p) => p.parent_id === source.id).sort((a, b) => a.number - b.number) : []
-  return <Form key={`${id}${search}`} product={product} source={source} duplicate={!product && !!dupId} variants={variants} list={list} preset={{ barcode: q.get('codigo') ?? undefined }} reload={reload} />
+  return <Form key={`${id}${search}`} product={product} source={nav.draft ? null : source} duplicate={!product && (!!dupId || !!nav.draft)} variants={nav.draft ? [] : variants} list={list} preset={{ barcode: q.get('codigo') ?? undefined }} reload={reload} draft={product ? undefined : nav.draft} startTab={nav.tab} notice={nav.notice} />
 }
 
-function Form({ product, source, duplicate, variants, list, preset, reload }: {
-  product: Product | null; source: Product | null; duplicate: boolean; variants: Product[]; list: Product[]; preset: { barcode?: string }; reload: () => void
+/** Cópia do que está na tela (salvo ou não) para abrir um produto novo já preenchido. */
+interface Draft { f: Record<string, unknown>; vars: VarRow[]; attrs: Record<string, string>; image: string | null }
+
+function Form({ product, source, duplicate, variants, list, preset, reload, draft, startTab, notice }: {
+  product: Product | null; source: Product | null; duplicate: boolean; variants: Product[]; list: Product[]; preset: { barcode?: string }; reload: () => Promise<void>
+  draft?: Draft; startTab?: Tab; notice?: string
 }) {
   const { current, segment, access } = useAuth()
   const navigate = useNavigate()
   const readOnly = access('stock') !== 'edit'
   const src = source
-  const [tab, setTab] = useState<Tab>('dados')
-  const [f, setF] = useState(() => ({
+  const [tab, setTab] = useState<Tab>(startTab ?? 'dados')
+  const [f, setF] = useState(() => draft ? { ...(draft.f as ReturnType<typeof blank>) } : blank())
+  function blank() { return ({
     name: src ? (duplicate ? `${src.name} (cópia)` : src.name) : '', barcode: duplicate ? '' : String(src?.barcode ?? preset.barcode ?? ''), sku: duplicate ? '' : String(src?.sku ?? ''),
-    category: src?.category ?? '', brand: src?.brand ?? '', unit: src?.unit ?? 'un', cost: src ? String(src.cost) : '', price: src ? String(src.price) : '',
-    min_stock: src ? String(src.min_stock) : '', initial: '', description: src?.description ?? '', active: duplicate ? true : src?.active ?? true,
+    category: src?.category ?? '', brand: src?.brand ?? '', unit: src?.unit ?? 'un', cost: src ? qtyIn(Number(src.cost)) : '', price: src ? qtyIn(Number(src.price)) : '',
+    min_stock: src ? qtyIn(Number(src.min_stock)) : '', initial: '', description: src?.description ?? '', active: duplicate ? true : src?.active ?? true,
     pack: src?.pack_qty ? qtyIn(Number(src.pack_qty)) : '', supplier: src?.supplier_id ?? '', location: src?.location ?? '', expires: src?.expires_at ?? '', favorite: !!src?.favorite,
-  }))
-  const [vars, setVars] = useState<VarRow[]>(() => variants.filter((v) => v.active).map((v) => ({
+  }) }
+  const [vars, setVars] = useState<VarRow[]>(() => draft ? draft.vars : variants.filter((v) => v.active).map((v) => ({
     key: duplicate ? rid() : v.id, id: duplicate ? undefined : v.id, label: v.variant_label ?? '', size: v.variant_size ?? '', name: v.name_custom && !duplicate ? v.name : '', custom: !!v.name_custom && !duplicate,
-    price: String(v.price), cost: String(v.cost), barcode: duplicate ? '' : String(v.barcode ?? ''), stock: duplicate ? '' : qtyIn(Number(v.stock_qty)), current: duplicate ? undefined : Number(v.stock_qty),
+    price: qtyIn(Number(v.price)), cost: qtyIn(Number(v.cost)), barcode: duplicate ? '' : String(v.barcode ?? ''), stock: duplicate ? '' : qtyIn(Number(v.stock_qty)), current: duplicate ? undefined : Number(v.stock_qty),
     min: Number(v.min_stock) ? qtyIn(Number(v.min_stock)) : '', pack: v.pack_qty ? qtyIn(Number(v.pack_qty)) : '',
   })))
   const hadVariants = !duplicate && variants.length > 0
-  const [attrs, setAttrs] = useState<Record<string, string>>(src?.attributes ?? {})
-  const [image, setImage] = useState<string | null>(src?.image ?? null)
+  const [attrs, setAttrs] = useState<Record<string, string>>(draft?.attrs ?? src?.attributes ?? {})
+  const [image, setImage] = useState<string | null>(draft ? draft.image : src?.image ?? null)
   const [boxIn, setBoxIn] = useState('')
   const [boxTotal, setBoxTotal] = useState('')
   const [boxFin, setBoxFin] = useState(access('finance') === 'edit')
@@ -74,7 +89,9 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
   const [splitOpen, setSplitOpen] = useState(false)
   const [varText, setVarText] = useState('')
   const [error, setError] = useState('')
-  const [info, setInfo] = useState(duplicate ? 'Cópia do produto: confira o nome e salve. Código de barras e estoque não são copiados.' : '')
+  const [info, setInfo] = useState(duplicate ? 'Cópia do produto: confira o nome e salve. Código de barras, código interno e estoque não são copiados.' : '')
+  const [ok, setOk] = useState(notice ?? '')
+  useEffect(() => { if (!ok) return; const t = setTimeout(() => setOk(''), 4000); return () => clearTimeout(t) }, [ok])
   const [busy, setBusy] = useState(false)
   const [looking, setLooking] = useState(false)
   const [scan, setScan] = useState(false)
@@ -214,12 +231,24 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
         if (be) { setBusy(false); return setError(be.message.replace(/^.*?ERROR:\s*/, '')) }
       }
     }
+    await reload()
     setBusy(false)
-    reload()
-    setSaved(pid)
+    // a janela de opções só aparece na última etapa; nas outras, salva e continua
+    if (tab === 'variacoes') { setSaved(pid); return }
+    if (!product) { goWith(navigate, `/estoque/produtos/${pid}`, { tab, notice: 'Produto salvo. Continue para as próximas etapas.' }, true); return }
+    setOk('Produto salvo.')
   }
   saveRef.current = () => { if (!busy && !saved) save() }
 
+  function duplicateNow() {
+    const d: Draft = {
+      f: { ...f, name: f.name.trim() ? `${f.name.trim()} (cópia)` : '', barcode: '', sku: '', initial: '', active: true },
+      vars: vars.map((v) => ({ ...v, key: rid(), id: undefined, barcode: '', stock: '', current: undefined, custom: false, name: '' })),
+      attrs: { ...attrs }, image,
+    }
+    setMenu(false); setSaved(null)
+    goWith(navigate, `/estoque/produtos/novo?copia=${Date.now()}`, { draft: d })
+  }
   const goTab = (t: Tab) => { if (t !== 'dados' && !named) { document.querySelector<HTMLInputElement>('[data-testid=product-name]')?.focus(); return } setError(''); setTab(t) }
   const tourSteps: TourStep[] = [
     { target: 'name', title: 'Nome do produto', text: 'Comece pelo nome, do jeito que o cliente procura. Ele libera as outras abas.', before: () => setTab('dados') },
@@ -252,6 +281,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
 
       {!named && !readOnly && <div className="mb-3"><Alert kind="info">Informe o nome do produto para liberar as demais abas.</Alert></div>}
       {error && <div className="mb-3"><Alert>{error}</Alert></div>}
+      {ok && <div className="mb-3" data-testid="product-saved-ok"><Alert kind="success">{ok}</Alert></div>}
       {info && <div className="mb-3"><Alert kind="info">{info}</Alert></div>}
 
       <div className="mb-4 grid grid-cols-3 border-b border-slate-200" role="tablist">
@@ -455,7 +485,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
               </Section>
 
               <div className="flex justify-end">
-                <Button type="button" variant="secondary" onClick={() => goTab('preco')} disabled={!named} data-testid="next-preco">Próximo: preço e estoque →</Button>
+                <Button type="button" variant="secondary" onClick={() => goTab('preco')} disabled={!named} data-testid="next-preco">Continuar →</Button>
               </div>
             </div>
           )}
@@ -512,7 +542,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
               </Section>
               <div className="flex justify-between">
                 <Button type="button" variant="secondary" onClick={() => goTab('dados')}>← Dados do produto</Button>
-                <Button type="button" variant="secondary" onClick={() => goTab('variacoes')} data-testid="next-variacoes">Próximo: variações →</Button>
+                <Button type="button" variant="secondary" onClick={() => goTab('variacoes')} data-testid="next-variacoes">Continuar →</Button>
               </div>
             </div>
           )}
@@ -587,7 +617,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
             <Button variant="secondary" onClick={() => setMenu((m) => !m)} data-testid="product-options" aria-label="Opções"><Settings2 size={16} /> <span className="hidden sm:inline">Opções</span> <ChevronDown size={14} /></Button>
             {menu && (
               <div className="absolute bottom-full right-0 mb-2 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl" onMouseLeave={() => setMenu(false)}>
-                <MenuBtn icon={Copy} label="Duplicar este produto" disabled={!product} onClick={() => { setMenu(false); product && navigate(`/estoque/produtos/novo?duplicar=${product.id}`) }} testid="opt-duplicate" />
+                <MenuBtn icon={Copy} label="Duplicar (com o que está preenchido)" disabled={!named} onClick={duplicateNow} testid="opt-duplicate" />
                 <MenuBtn icon={Printer} label="Imprimir etiqueta" disabled={!product} onClick={() => { setMenu(false); product && navigate(`/estoque/etiquetas?produto=${product.id}`) }} />
                 <MenuBtn icon={History} label="Histórico do estoque" disabled={!product || vars.length > 0} onClick={() => { setMenu(false); setHistory(true) }} />
                 <MenuBtn icon={SlidersHorizontal} label="Ajustar estoque" disabled={!product || vars.length > 0 || readOnly} onClick={() => { setMenu(false); setMoving(true) }} />
@@ -606,7 +636,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload }: {
             <p className="mb-1 text-center text-sm text-slate-500">O que você quer fazer agora?</p>
             <BigBtn tone="bg-sky-500 hover:bg-sky-600" icon={ArrowLeft} label="Voltar para a lista" onClick={() => navigate('/estoque/produtos')} testid="saved-back" />
             <BigBtn tone="bg-amber-500 hover:bg-amber-600" icon={Check} label="Continuar editando este produto" onClick={() => { const s = saved; setSaved(null); if (!product) navigate(`/estoque/produtos/${s}`, { replace: true }) }} testid="saved-continue" />
-            <BigBtn tone="bg-indigo-700 hover:bg-indigo-800" icon={Copy} label="Duplicar este produto" onClick={() => navigate(`/estoque/produtos/novo?duplicar=${saved}`)} testid="saved-duplicate" />
+            <BigBtn tone="bg-indigo-700 hover:bg-indigo-800" icon={Copy} label="Duplicar este produto" onClick={duplicateNow} testid="saved-duplicate" />
             <BigBtn tone="bg-emerald-600 hover:bg-emerald-700" icon={Plus} label="Cadastrar novo produto" onClick={() => navigate(`/estoque/produtos/novo?n=${Date.now()}`)} testid="saved-new" />
           </div>
         </Modal>
