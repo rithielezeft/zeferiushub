@@ -10,7 +10,7 @@ import {
   type LabelItem, type LabelOptions, type LabelTemplate,
 } from '../lib/labels'
 import { productCode, useProducts, type Product } from './Stock'
-import { Alert, Button, Card, Field, Input, PageHeader, Select, Spinner } from '../components/ui'
+import { Alert, Button, Card, Field, Input, Modal, PageHeader, Select, Spinner } from '../components/ui'
 
 const CUSTOM_DEFAULT: LabelTemplate = { id: 'custom', group: 'Personalizado', name: 'Personalizado', kind: 'roll', cols: 1, rows: 1, w: 50, h: 30, gapX: 2, gapY: 0, top: 0, left: 1, pageW: 210, pageH: 297 }
 const load = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? { ...d, ...JSON.parse(v) } : d } catch { return d } }
@@ -123,6 +123,28 @@ export default function Labels() {
     reload()
   }
 
+  // ---- ações com os marcados: etiquetas pelo estoque e código de barras novo
+  const stockOf = (p: Product) => (!p.parent_id && isBox(p)
+    ? Math.min(...(kidsOf.get(p.id) ?? []).filter((k) => Number(k.pack_qty) > 0).map((k) => Math.floor(Number(k.stock_qty) / Number(k.pack_qty)))) // caixas fechadas completas
+    : Math.floor(Number(p.stock_qty)))
+  const [askCodes, setAskCodes] = useState(false)
+  const [bulkMsg, setBulkMsg] = useState('')
+  function byStock() {
+    const zero = chosen.filter((p) => stockOf(p) <= 0)
+    setQty((x) => { const n = { ...x }; for (const p of chosen) { const s = stockOf(p); if (s > 0) n[p.id] = String(s); else delete n[p.id] } return n })
+    setBulkMsg(zero.length ? `${zero.length} item(ns) sem estoque ficaram fora da fila.` : 'Quantidade de cada etiqueta igual ao estoque.')
+  }
+  async function newCodes(replace: boolean) {
+    if (!current) return
+    setAskCodes(false); setGenBusy(true); setErr(''); setBulkMsg('')
+    const { data, error } = await supabase.rpc('replace_barcodes', { p_tenant: current.tenant.id, p_ids: chosen.map((p) => p.id), p_replace: replace })
+    setGenBusy(false)
+    if (error) return setErr(error.message.replace(/^.*?ERROR:\s*/, ''))
+    setBulkMsg(`${(data as { count: number }).count} código(s) de barras novo(s), sem repetir nenhum.`)
+    reload()
+  }
+  const withCode = chosen.filter((p) => !!p.barcode)
+
   function print() {
     setErr('')
     if (!total) return setErr('Escolha a quantidade de etiquetas de pelo menos um produto.')
@@ -223,6 +245,15 @@ export default function Labels() {
                   <Button variant="secondary" className="px-2.5 py-1 text-xs" disabled={!chosen.length || !Number(bulkQty)} onClick={() => setQty((x) => ({ ...x, ...Object.fromEntries(chosen.map((p) => [p.id, bulkQty])) }))} data-testid="label-bulk-apply">Aplicar</Button>
                 </span>
               </div>
+              {chosen.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm text-white shadow" data-testid="label-actions">
+                  <span className="mr-auto font-semibold">{chosen.length} marcado(s) · {total} etiqueta(s) na fila</span>
+                  <button type="button" onClick={byStock} className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25" data-testid="label-bulk-stock"><Layers size={14} /> Etiquetas pelo estoque</button>
+                  <button type="button" onClick={() => (withCode.length ? setAskCodes(true) : newCodes(false))} disabled={genBusy} className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25" data-testid="label-bulk-codes"><Wand2 size={14} /> Gerar código de barras</button>
+                  <button type="button" onClick={print} disabled={!total} className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-brand-700 hover:bg-brand-50 disabled:opacity-50" data-testid="label-bulk-print"><Printer size={14} /> Imprimir {total}</button>
+                </div>
+              )}
+              {bulkMsg && <p className="text-xs font-medium text-emerald-700" data-testid="label-bulk-msg">{bulkMsg}</p>}
               <ul className="max-h-[55vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200" data-testid="label-products">
                 {rows.slice(0, 300).map((r) => r.kind === 'single' ? (
                   <ProductRow key={r.p.id} p={r.p} code={codeOf(r.p)} qty={qty[r.p.id] ?? ''} onQty={(v) => setQty((x) => ({ ...x, [r.p.id]: v }))} />
@@ -273,6 +304,16 @@ export default function Labels() {
             <Button onClick={print} disabled={!total} data-testid="labels-print"><Printer size={16} /> Imprimir {total ? `${total} ${total === 1 ? 'etiqueta' : 'etiquetas'}` : 'etiquetas'}</Button>
           </div>
         </div>
+      )}
+      {askCodes && (
+        <Modal open title="Substituir códigos de barras?" onClose={() => setAskCodes(false)}>
+          <div className="flex flex-col gap-3" data-testid="label-codes-ask">
+            <p className="text-sm text-slate-600"><b>{withCode.length}</b> dos {chosen.length} produtos marcados já têm código de barras. Se substituir, o código antigo deixa de funcionar no leitor e as etiquetas já coladas precisam ser trocadas.</p>
+            {chosen.length > withCode.length && <Button onClick={() => newCodes(false)} data-testid="label-codes-missing">Gerar só para os {chosen.length - withCode.length} sem código</Button>}
+            <Button onClick={() => newCodes(true)} className="bg-red-600 hover:bg-red-700" data-testid="label-codes-replace">Substituir todos ({chosen.length})</Button>
+            <Button variant="secondary" onClick={() => setAskCodes(false)}>Cancelar</Button>
+          </div>
+        </Modal>
       )}
     </>
   )
