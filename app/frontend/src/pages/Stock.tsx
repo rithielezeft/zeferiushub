@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { brl, fmtDateTime, num } from '../lib/format'
 import { BarcodeScanner } from '../components/BarcodeScanner'
 import { beep, useBarcodeScanner } from '../lib/useScanner'
-import { ImportModal } from '../components/ImportModal'
+import { ProductImportModal } from '../components/ProductImportModal'
 import { ActionMenu, Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from '../components/ui'
 
 export interface Product {
@@ -374,7 +374,7 @@ export default function Stock() {
           {scanMode !== 'find' && notice && <Alert kind={notice.kind}>{notice.text}</Alert>}
         </BarcodeScanner>
       )}
-      {importing && <ImportModal kind="products" onClose={(c) => { setImporting(false); if (c) reload() }} />}
+      {importing && <ProductImportModal onClose={(c) => { setImporting(false); if (c) reload() }} />}
     </>
   )
 }

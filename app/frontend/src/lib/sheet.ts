@@ -19,9 +19,9 @@ function decodeText(buf: Uint8Array) {
 }
 
 export function parseCsv(text: string): Rows {
-  const first = text.split(/\r?\n/, 1)[0] ?? ''
+  const first = text.split(/\r?\n/, 5).join('\n')
   const count = (ch: string) => first.split(ch).length - 1
-  const sep = [';', ',', '\t'].sort((a, b) => count(b) - count(a))[0]
+  const sep = [';', ',', '\t', '|'].sort((a, b) => count(b) - count(a))[0]
   const rows: Rows = []
   let row: string[] = []
   let cell = ''
