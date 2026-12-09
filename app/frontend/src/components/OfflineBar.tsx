@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CloudOff, Download, Monitor, RefreshCw, Smartphone, TriangleAlert, X } from 'lucide-react'
 import { clearFailed, onOffline, syncQueue, offlineState } from '../lib/offline'
 import { Button, Modal } from './ui'
@@ -22,7 +23,7 @@ export function OfflineBar() {
         {s.online && s.pending > 0 && !s.syncing && <button onClick={() => syncQueue()} className="font-semibold underline">Enviar agora</button>}
         {s.failed.length > 0 && <button onClick={() => setDetails(true)} className="font-semibold underline" data-testid="offline-failed">Ver detalhes</button>}
       </div>
-      {details && (
+      {details && createPortal(
         <Modal open title="Alterações não enviadas" onClose={() => setDetails(false)}>
           <div className="flex flex-col gap-3">
             <p className="text-sm text-slate-600">Estas alterações foram feitas sem internet e o servidor recusou ao enviar (por exemplo, o registro mudou em outro aparelho ou faltou permissão). Confira e refaça se precisar.</p>
@@ -31,36 +32,40 @@ export function OfflineBar() {
             </ul>
             <Button variant="secondary" onClick={() => { clearFailed(); setDetails(false) }}><X size={16} /> Limpar a lista</Button>
           </div>
-        </Modal>
+        </Modal>,
+        document.body,
       )}
     </>
   )
 }
 
 type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
-let deferred: BIPEvent | null = null
-const subs = new Set<() => void>()
-if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e as BIPEvent; subs.forEach((f) => f()) })
-  window.addEventListener('appinstalled', () => { deferred = null; subs.forEach((f) => f()) })
-}
+// o pedido de instalação do navegador é guardado em main.tsx (chega antes desta tela existir)
+const win = () => window as unknown as { __zhInstall?: BIPEvent | null }
+const getDeferred = () => (typeof window !== 'undefined' ? win().__zhInstall ?? null : null)
 const standalone = () => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true)
 
 /** Botão "Instalar o app": instala o sistema como programa no computador ou no celular (abre em janela própria e funciona sem internet). */
 export function InstallApp({ className = '' }: { className?: string }) {
   const [, tick] = useState(0)
   const [help, setHelp] = useState(false)
-  useEffect(() => { const f = () => tick((x) => x + 1); subs.add(f); return () => { subs.delete(f) } }, [])
+  useEffect(() => { const f = () => tick((x) => x + 1); window.addEventListener('zh-install-change', f); return () => window.removeEventListener('zh-install-change', f) }, [])
   if (standalone()) return null
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
   async function install() {
-    if (deferred) { await deferred.prompt(); await deferred.userChoice.catch(() => undefined); deferred = null; tick((x) => x + 1); return }
+    const deferred = getDeferred()
+    if (deferred) {
+      await deferred.prompt()
+      const choice = await deferred.userChoice.catch(() => null)
+      win().__zhInstall = null; tick((x) => x + 1)
+      if (choice) return
+    }
     setHelp(true)
   }
   return (
     <>
       <button onClick={install} className={className} data-testid="install-app"><Download size={16} /> Instalar o app</button>
-      {help && (
+      {help && createPortal(
         <Modal open title="Instalar o Zeferius Hub" onClose={() => setHelp(false)}>
           <div className="flex flex-col gap-3 text-sm text-slate-700" data-testid="install-help">
             <p>Instalado, o sistema abre em janela própria, com ícone na área de trabalho ou na tela inicial, e continua funcionando sem internet: o que você fizer fica guardado e é enviado quando a conexão voltar.</p>
@@ -72,9 +77,11 @@ export function InstallApp({ className = '' }: { className?: string }) {
                 <p className="flex gap-2"><Smartphone size={18} className="shrink-0 text-brand-600" /> <span>No <b>Android</b> (Chrome): menu <b>⋮ › Instalar app</b> ou <b>Adicionar à tela inicial</b>.</span></p>
               </>
             )}
+            {!ios && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">Não aparece a opção? Atualize a página uma vez (F5) e tente de novo. Se o app já estiver instalado, abra pelo atalho na área de trabalho ou no menu Iniciar.</p>}
             <Button onClick={() => setHelp(false)}>Entendi</Button>
           </div>
-        </Modal>
+        </Modal>,
+        document.body,
       )}
     </>
   )

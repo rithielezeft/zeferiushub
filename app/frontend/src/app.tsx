@@ -212,7 +212,3 @@ function EnvironmentSync() {
   return null
 }
 
-// App instalável (PWA): só no site publicado, nunca na visualização/desenvolvimento
-if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext && window.top === window.self) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => undefined) })
-}
