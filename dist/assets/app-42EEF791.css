@@ -2071,6 +2071,9 @@
   .fill-brand-600 {
     fill: var(--color-brand-600);
   }
+  .fill-none {
+    fill: none;
+  }
   .fill-sky-200 {
     fill: var(--color-sky-200);
   }
@@ -2079,6 +2082,9 @@
   }
   .fill-slate-500 {
     fill: var(--color-slate-500);
+  }
+  .stroke-slate-500 {
+    stroke: var(--color-slate-500);
   }
   .object-contain {
     object-fit: contain;

@@ -18,7 +18,7 @@ export interface LabelTemplate {
 }
 
 /** Como o conteúdo é arrumado dentro da etiqueta (vale para qualquer modelo). */
-export type LabelLayout = 'auto' | 'preco' | 'codigo' | 'lado' | 'simples' | 'balanca' | 'joia' | 'tag' | 'gondola'
+export type LabelLayout = 'auto' | 'preco' | 'codigo' | 'lado' | 'simples' | 'balanca' | 'joia' | 'tag' | 'gondola' | 'adesivo' | 'tagGrade'
 export const LABEL_LAYOUTS: { id: LabelLayout; name: string; desc: string }[] = [
   { id: 'auto', name: 'Automático', desc: 'O sistema arruma conforme o tamanho da etiqueta' },
   { id: 'preco', name: 'Preço em destaque', desc: 'Preço grande no meio, nome em cima e código pequeno' },
@@ -28,6 +28,8 @@ export const LABEL_LAYOUTS: { id: LabelLayout; name: string; desc: string }[] = 
   { id: 'balanca', name: 'Preço por kg / unidade', desc: 'Nome, preço e “por kg” ou “un.”, como em mercado e padaria' },
   { id: 'joia', name: 'Joia (rabicho)', desc: 'Preço numa aba e código na outra; o meio fica livre para dobrar' },
   { id: 'tag', name: 'Tag de roupa', desc: 'Vertical, com furo, tamanho em destaque' },
+  { id: 'adesivo', name: 'Adesivo de loja', desc: 'Centralizado: código de barras, referência, NOME - TAM. e preço por unidade, para colar na tag da marca' },
+  { id: 'tagGrade', name: 'Tag com grade de tamanhos', desc: 'Tag inteira: logo, grade de tamanhos com o da peça marcado, código, preço e aviso de troca' },
   { id: 'gondola', name: 'Gôndola', desc: 'Preço bem grande, com reais e centavos separados' },
 ]
 const A4 = { pageW: 210, pageH: 297 }
@@ -76,6 +78,10 @@ export const LABEL_TEMPLATES: LabelTemplate[] = [
   { id: 'r-joia-95x12', group: 'Rolo térmico', name: 'Joia (rabicho) 95 × 12 mm', kind: 'roll', cols: 1, w: 95, h: 12, gapX: 0, gapY: 0, top: 0, left: 2, layout: 'joia' },
   { id: 'r-40x70-2-tag', group: 'Rolo térmico', name: 'Tag 40 × 70 mm, 2 colunas, 1 picote', kind: 'roll', cols: 2, w: 40, h: 70, gapX: 2, gapY: 0, top: 0, left: 1, tag: true },
   { id: 'r-30x50-3-tag', group: 'Rolo térmico', name: 'Tag 30 × 50 mm, 3 colunas', kind: 'roll', cols: 3, w: 30, h: 50, gapX: 2, gapY: 0, top: 0, left: 1, tag: true },
+  { id: 'r-50x90-1-grade', group: 'Rolo térmico', name: 'Tag com grade de tamanhos 50 × 90 mm, 1 coluna', kind: 'roll', cols: 1, w: 50, h: 90, gapX: 0, gapY: 0, top: 0, left: 1, tag: true, layout: 'tagGrade' },
+  { id: 'r-40x70-2-grade', group: 'Rolo térmico', name: 'Tag com grade de tamanhos 40 × 70 mm, 2 colunas', kind: 'roll', cols: 2, w: 40, h: 70, gapX: 2, gapY: 0, top: 0, left: 1, tag: true, layout: 'tagGrade' },
+  { id: 'r-40x25-2-adesivo', group: 'Rolo térmico', name: 'Adesivo para colar na tag 40 × 25 mm, 2 colunas', kind: 'roll', cols: 2, w: 40, h: 25, gapX: 2, gapY: 0, top: 0, left: 1, layout: 'adesivo' },
+  { id: 'r-50x30-1-adesivo', group: 'Rolo térmico', name: 'Adesivo para colar na tag 50 × 30 mm, 1 coluna', kind: 'roll', cols: 1, w: 50, h: 30, gapX: 0, gapY: 0, top: 0, left: 1, layout: 'adesivo' },
   { id: 'r-cupom-58', group: 'Rolo térmico', name: 'Impressora de cupom 58 mm (etiqueta 48 × 30 mm)', kind: 'roll', cols: 1, w: 48, h: 30, gapX: 0, gapY: 0, top: 0, left: 5 },
   { id: 'r-cupom-80', group: 'Rolo térmico', name: 'Impressora de cupom 80 mm (etiqueta 72 × 40 mm)', kind: 'roll', cols: 1, w: 72, h: 40, gapX: 0, gapY: 0, top: 0, left: 4 },
   // Folha A4 Pimaco
@@ -115,8 +121,14 @@ export interface LabelOptions {
   rotate?: boolean                    // girar o conteúdo 90° (impressora que puxa a etiqueta de lado)
   dx?: number; dy?: number            // ajuste fino da posição (mm), para alinhar com o papel
   unit?: string                       // texto do layout "por kg / unidade" (ex.: kg, un., 100 g)
+  suffix?: string                     // adesivo de loja: depois do preço (ex.: UN)
+  sizes?: string                      // tag com grade: tamanhos, uma linha da grade por linha (ex.: "P M G")
+  footer?: string                     // tag com grade: aviso no pé (troca)
+  dateLine?: boolean                  // tag com grade: linha para a data ___/___/___
 }
-export const LABEL_OPTIONS_DEFAULT: LabelOptions = { name: true, price: true, barcode: true, code: true, store: false, brand: false, attrs: true, outline: false, layout: 'auto', rotate: false, dx: 0, dy: 0, unit: 'kg' }
+export const DEFAULT_SIZES = 'P M G\n1 2 3 4 6\n8 10 12 14 16'
+export const DEFAULT_FOOTER = 'Trocas somente com esta etiqueta fixada na peça.'
+export const LABEL_OPTIONS_DEFAULT: LabelOptions = { name: true, price: true, barcode: true, code: true, store: false, brand: false, attrs: true, outline: false, layout: 'auto', rotate: false, dx: 0, dy: 0, unit: 'kg', suffix: 'UN', sizes: DEFAULT_SIZES, footer: DEFAULT_FOOTER, dateLine: true }
 
 /** Layout que vale de fato para este modelo. */
 export function layoutFor(t: LabelTemplate, o: LabelOptions): LabelLayout {
@@ -125,7 +137,7 @@ export function layoutFor(t: LabelTemplate, o: LabelOptions): LabelLayout {
   return t.tag ? 'tag' : t.gondola ? 'gondola' : 'auto'
 }
 
-export interface LabelItem { name: string; price: number; code: string; brand?: string | null; attrs?: string; variant?: string | null; base?: string }
+export interface LabelItem { name: string; price: number; code: string; brand?: string | null; attrs?: string; variant?: string | null; base?: string; ref?: string }
 
 export const perPage = (t: LabelTemplate) => t.kind === 'sheet' ? t.cols * (t.rows ?? 1) : t.cols
 export const rollWidth = (t: LabelTemplate) => t.left * 2 + t.cols * t.w + (t.cols - 1) * t.gapX
@@ -188,6 +200,48 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
     return `<div class="l">${store_}${o.name ? `<div class="nm" style="font-size:${Math.min(fName * 1.2, 16)}pt">${esc(it.name)}</div>` : ''}${attrs}<div class="grow"></div>
       ${o.price ? `<div class="pu"><span class="pr" style="font-size:${big}pt">${priceTxt}</span><span class="un" style="font-size:${Math.max(6, big * 0.32)}pt">/${unit}</span></div>` : ''}
       ${t.h >= 28 ? bar(Math.min(10, t.h * 0.18), '70%') : ''}${t.h >= 22 ? codeH : ''}</div>`
+  }
+  if (lay === 'adesivo') {
+    // como o adesivo de balança/loja colado na tag da marca: tudo centralizado, letra de máquina, maiúsculas
+    const label = `${(it.variant && it.base ? it.base : it.name).toUpperCase()}${it.variant ? ` - TAM.${it.variant.toUpperCase()}` : ''}`
+    const suf = (o.suffix ?? 'UN').trim()
+    const pTxt = `${brl(Number(it.price))}${suf ? `/${suf.toUpperCase()}` : ''}`
+    const fTxt = Math.max(5, Math.min(9, (innerW * 2.83) / (Math.max(label.length, 14) * 0.62)))
+    const fP = Math.max(6, Math.min(13, (innerW * 2.83) / (pTxt.length * 0.62), t.h * 0.5))
+    return `<div class="l ad">${bar(Math.max(5, Math.min(12, t.h * 0.3)), '72%')}
+      ${o.code || it.ref ? `<div class="mono" style="font-size:${Math.max(5, fTxt * 0.95)}pt">${esc(it.ref || it.code)}</div>` : ''}
+      ${o.name ? `<div class="mono nm2" style="font-size:${fTxt}pt">${esc(label)}</div>` : ''}${attrs}
+      <div class="grow"></div>${o.price ? `<div class="mono pr2" style="font-size:${fP}pt">${esc(pTxt)}</div>` : ''}<div class="grow"></div></div>`
+  }
+  if (lay === 'tagGrade') {
+    // tag completa: furo, logo/nome da loja, grade de tamanhos com o da peça preenchido, quadro com código e preço, aviso de troca
+    const cur = (it.variant ?? '').trim().toUpperCase().replace(/^TAM\.?\s*/, '')
+    const rows = (o.sizes ?? DEFAULT_SIZES).split(/\n/).map((r) => r.split(/[\s,;]+/).filter(Boolean)).filter((r) => r.length)
+    const maxCols = Math.max(1, ...rows.map((r) => r.length))
+    const dia = Math.min((t.w - 4) / maxCols - 0.8, t.h * 0.075, 7.5)
+    const grid = rows.map((r) => `<div class="gr">${r.map((sz) => {
+      const on = sz.toUpperCase() === cur
+      return `<span class="cir${on ? ' on' : ''}" style="width:${dia}mm;height:${dia}mm;font-size:${Math.max(4.5, dia * (sz.length > 2 ? 1.05 : 1.45))}pt">${esc(sz)}</span>`
+    }).join('')}</div>`).join('')
+    const nm = `${(it.variant && it.base ? it.base : it.name).toUpperCase()}${it.variant ? ` - TAM.${it.variant.toUpperCase()}` : ''}`
+    const suf = (o.suffix ?? 'UN').trim()
+    const pTxt = `${brl(Number(it.price))}${suf ? `/${suf.toUpperCase()}` : ''}`
+    const boxW = t.w - 4
+    const fTxt = Math.max(4.5, Math.min(8, (boxW * 2.83) / (Math.max(nm.length, 16) * 0.62)))
+    const fP = Math.max(6, Math.min(12, (boxW * 2.83) / (pTxt.length * 0.62)))
+    const logoH = Math.min(14, t.h * 0.16)
+    return `<div class="l tg">
+      <div class="hole2"><span></span></div>
+      ${store.logo ? `<img class="lg" src="${esc(store.logo)}" alt="" style="max-height:${logoH}mm">` : `<div class="st" style="font-size:${Math.min(11, t.w * 0.22)}pt">${esc(store.name)}</div>`}
+      ${grid ? `<div class="grade">${grid}</div>` : ''}
+      <div class="box">${bar(Math.min(9, t.h * 0.11), '78%')}
+        ${o.code || it.ref ? `<div class="mono" style="font-size:${Math.max(4.5, fTxt)}pt">${esc(it.ref || it.code)}</div>` : ''}
+        ${o.name ? `<div class="mono nm2" style="font-size:${fTxt}pt">${esc(nm)}</div>` : ''}
+        ${o.price ? `<div class="mono pr2" style="font-size:${fP}pt">${esc(pTxt)}</div>` : ''}</div>
+      <div class="grow"></div>
+      ${(o.footer ?? DEFAULT_FOOTER).trim() ? `<div class="ft" style="font-size:${Math.max(4.5, Math.min(7, t.w * 0.15))}pt">${esc((o.footer ?? DEFAULT_FOOTER).trim())}</div>` : ''}
+      ${o.dateLine !== false ? `<div class="dt" style="font-size:${Math.max(5, Math.min(9, t.w * 0.18))}pt">____/____/____</div>` : ''}
+    </div>`
   }
   if (lay === 'joia') {
     // aba esquerda | rabicho (livre) | aba direita
@@ -268,6 +322,22 @@ export function labelsDocument(items: LabelItem[], t: LabelTemplate, o: LabelOpt
     .pu { display: flex; align-items: baseline; gap: .6mm; white-space: nowrap; } .pu .un { font-weight: 700; }
     .l.lj { flex-direction: row; padding: .5mm 1mm; gap: 0; align-items: stretch; }
     .lj .ja { width: 30%; display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; overflow: hidden; }
+    .mono { font-family: 'Courier New', Courier, monospace; line-height: 1.15; text-align: center; width: 100%; }
+    .l.ad { align-items: center; text-align: center; padding-top: 1mm; }
+    .ad .bc, .tg .bc { margin: 0 auto .4mm; }
+    .nm2 { font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+    .pr2 { font-weight: 700; white-space: nowrap; }
+    .l.tg { align-items: center; text-align: center; padding-top: 0; }
+    .tg .hole2 { height: ${Math.min(8, t.h * 0.09)}mm; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .tg .hole2 span { width: 3mm; height: 3mm; border-radius: 50%; border: 0.3mm solid #000; }
+    .tg .lg { max-width: 75%; object-fit: contain; filter: grayscale(1) contrast(1.2); margin-bottom: 1mm; }
+    .tg .st { font-weight: 800; letter-spacing: .02em; margin-bottom: 1mm; }
+    .grade { display: flex; flex-direction: column; align-items: center; gap: .7mm; margin: .5mm 0 1.5mm; }
+    .gr { display: flex; gap: .7mm; justify-content: center; }
+    .cir { display: inline-flex; align-items: center; justify-content: center; border: 0.25mm solid #000; border-radius: 50%; line-height: 1; font-weight: 600; }
+    .cir.on { background: #000; color: #fff; font-weight: 800; }
+    .tg .box { width: 100%; border: 0.25mm solid #000; border-radius: 1.5mm; padding: 1.2mm 1mm; display: flex; flex-direction: column; align-items: center; }
+    .tg .ft { line-height: 1.2; margin-top: 1mm; } .tg .dt { margin-top: 1mm; letter-spacing: .05em; }
     .lj .jt { flex: 1; } .lj .pr { line-height: 1; } .lj .nm { width: 100%; text-align: center; } .lj .bc { margin: 0; } .lj .cd { line-height: 1; }
     .l { width: 100%; height: 100%; display: flex; flex-direction: column; padding: ${Math.min(2, t.h * 0.07)}mm ${Math.min(2.2, t.w * 0.05)}mm; overflow: hidden;
          ${o.outline || t.cut ? `outline: 0.2mm ${t.cut ? 'dashed' : 'solid'} #999; outline-offset: -0.1mm;` : ''} }

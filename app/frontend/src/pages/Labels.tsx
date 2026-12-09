@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { brl } from '../lib/format'
 import { barcodeModules } from '../lib/barcode'
 import {
-  CUSTOM_STORE, LABEL_LAYOUTS, LABEL_OPTIONS_DEFAULT, LABEL_TEMPLATES, LAST_STORE, labelsDocument, layoutFor, perPage, rollWidth, type LabelLayout,
+  CUSTOM_STORE, DEFAULT_FOOTER, DEFAULT_SIZES, LABEL_LAYOUTS, LABEL_OPTIONS_DEFAULT, LABEL_TEMPLATES, LAST_STORE, labelsDocument, layoutFor, perPage, rollWidth, type LabelLayout,
   type LabelItem, type LabelOptions, type LabelTemplate,
 } from '../lib/labels'
 import { productCode, useProducts, type Product } from './Stock'
@@ -92,10 +92,11 @@ export default function Labels() {
   const toggle = (ps: Product[], on: boolean) => setQty((x) => { const n = { ...x }; for (const p of ps) { if (on) { if (!marked(p.id)) n[p.id] = '1' } else delete n[p.id] } return n })
   const codeOf = (p: Product) => p.barcode || productCode(p.number)
   const toItem = (p: Product): LabelItem => isBox(p) && !p.parent_id ? ({
-    name: `${p.name} · caixa fechada`, price: boxPrice(p), code: codeOf(p), brand: p.brand, attrs: `Caixa com ${boxPieces(p).toLocaleString('pt-BR')} peças`, variant: null, base: p.name,
+    name: `${p.name} · caixa fechada`, price: boxPrice(p), code: codeOf(p), brand: p.brand, attrs: `Caixa com ${boxPieces(p).toLocaleString('pt-BR')} peças`, variant: null, base: p.name, ref: p.sku || String(p.number),
   }) : ({
     name: p.name, price: Number(p.price), code: codeOf(p), brand: p.brand, attrs: Object.values(p.attributes ?? {}).filter(Boolean).slice(0, 2).join(' · '),
     variant: p.variant_label ?? null, base: p.variant_label && p.name.endsWith(` - ${p.variant_label}`) ? p.name.slice(0, -(p.variant_label.length + 3)) : p.name,
+    ref: p.sku || String(p.number),
   })
   const chosen = pool.filter((p) => Math.floor(Number(qty[p.id] || 0)) > 0)
   const labelItems = chosen.flatMap((p) => Array.from({ length: Math.floor(Number(qty[p.id])) }, () => toItem(p)))
@@ -108,6 +109,8 @@ export default function Labels() {
   const previewItems = labelItems.length ? labelItems.slice(0, per - skipN) : items.slice(0, Math.min(per, 3)).map(toItem)
   const preview = labelsDocument(previewItems, tpl, opt, store, skipN, true)
   const scale = Math.min(1, 520 / (((tpl.kind === 'sheet' ? tpl.pageW! : rollWidth(tpl)) * 96) / 25.4 + 20))
+  // altura da prévia: folha fixa; rolo pela altura da etiqueta (tags altas aparecem inteiras)
+  const previewH = tpl.kind === 'sheet' ? 560 : Math.round(Math.min(640, Math.max(160, (tpl.h * 3.78 + 30) * scale)))
 
   // sem código de barras: a etiqueta sairia com o código interno (P00012); melhor gerar um EAN-13 de verdade
   const missing = (chosen.length ? chosen : pool).filter((p) => !p.barcode)
@@ -218,6 +221,21 @@ export default function Labels() {
                 })}
               </div>
               <p className="text-xs text-slate-500">{LABEL_LAYOUTS.find((l) => l.id === (opt.layout ?? 'auto'))?.desc}</p>
+              {(layoutFor(tpl, opt) === 'adesivo' || layoutFor(tpl, opt) === 'tagGrade') && (
+                <div className="grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-2" data-testid="label-tag-opts">
+                  <Field label="Depois do preço"><Input value={opt.suffix ?? 'UN'} onChange={(e) => setOpt({ ...opt, suffix: e.target.value })} placeholder="UN (deixe vazio para não mostrar)" data-testid="label-suffix" /></Field>
+                  {layoutFor(tpl, opt) === 'tagGrade' && <>
+                    <Field label="Aviso no pé da tag"><Input value={opt.footer ?? DEFAULT_FOOTER} onChange={(e) => setOpt({ ...opt, footer: e.target.value })} data-testid="label-footer" /></Field>
+                    <Field label="Grade de tamanhos (uma linha da tag por linha)">
+                      <textarea rows={3} value={opt.sizes ?? DEFAULT_SIZES} onChange={(e) => setOpt({ ...opt, sizes: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm" data-testid="label-sizes" />
+                    </Field>
+                    <div className="flex flex-col justify-end gap-2 text-sm">
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={opt.dateLine !== false} onChange={(e) => setOpt({ ...opt, dateLine: e.target.checked })} /> Linha para a data (____/____/____)</label>
+                      <p className="text-xs text-slate-500">O tamanho da variação (ex.: 8, M) sai marcado em preto na grade. O logo vem de Empresa → Dados da empresa.</p>
+                    </div>
+                  </>}
+                </div>
+              )}
               {layoutFor(tpl, opt) === 'balanca' && (
                 <Field label="Unidade do preço"><Input value={opt.unit ?? 'kg'} onChange={(e) => setOpt({ ...opt, unit: e.target.value })} placeholder="kg, un., 100 g" className="sm:w-40" data-testid="label-unit" /></Field>
               )}
@@ -323,9 +341,9 @@ export default function Labels() {
                 <p className="font-semibold">Pré-visualização</p>
                 <p className="text-sm text-slate-600" data-testid="labels-total"><b>{total}</b> {total === 1 ? 'etiqueta' : 'etiquetas'} · {pages} {tpl.kind === 'sheet' ? (pages === 1 ? 'folha' : 'folhas') : (pages === 1 ? 'linha do rolo' : 'linhas do rolo')}</p>
               </div>
-              <div className="overflow-hidden rounded-lg bg-slate-100" style={{ height: tpl.kind === 'sheet' ? 560 : 260 }}>
+              <div className="overflow-hidden rounded-lg bg-slate-100" style={{ height: previewH }}>
                 <iframe title="Pré-visualização das etiquetas" srcDoc={preview} className="origin-top-left border-0"
-                  style={{ width: `${100 / scale}%`, height: `${(tpl.kind === 'sheet' ? 560 : 260) / scale}px`, transform: `scale(${scale})` }} data-testid="labels-preview" />
+                  style={{ width: `${100 / scale}%`, height: `${previewH / scale}px`, transform: `scale(${scale})` }} data-testid="labels-preview" />
               </div>
               <p className="mt-2 text-xs text-slate-500">{labelItems.length ? 'Mostrando a primeira folha/linha.' : 'Exemplo com seus produtos. Escolha as quantidades ao lado.'} Na impressão, deixe <b>Margens: Nenhuma</b> e <b>Escala: 100%</b>.</p>
             </Card>
@@ -432,6 +450,8 @@ function LayoutIcon({ id, active }: { id: LabelLayout; active: boolean }) {
     balanca: <>{name(3, 3, 18)}{price(3, 8, 16, 7)}<rect x={20.5} y={12} width={7} height={2} rx={0.5} className={c} /></>,
     joia: <>{price(2, 6, 8, 6)}<rect x={11} y={8.5} width={10} height={1} className="fill-slate-300" />{bars(22, 5, 8, 8)}</>,
     tag: <><circle cx={16} cy={3.2} r={1.2} className={c} /><rect x={3} y={5.3} width={26} height={0.4} className={c} />{name(9, 7.5, 14)}{price(10, 11, 12, 3)}{bars(9, 15, 14, 2.5)}</>,
+    adesivo: <>{bars(9, 2.5, 14, 6)}<rect x={13} y={10} width={6} height={1} className={c} />{name(6, 12.5, 20)}<rect x={9} y={15.5} width={14} height={2} rx={0.5} className={c} /></>,
+    tagGrade: <><circle cx={16} cy={2} r={0.9} className={c} />{[0, 1, 2, 3, 4].map((i) => <circle key={i} cx={8 + i * 4} cy={6} r={1.5} className={i === 2 ? c : 'fill-none stroke-slate-500'} strokeWidth={0.4} />)}<rect x={5} y={9} width={22} height={8} rx={1} className="fill-none stroke-slate-500" strokeWidth={0.4} />{bars(10, 10, 12, 3)}<rect x={9} y={14.5} width={14} height={1.5} className={c} /><rect x={8} y={18.3} width={16} height={0.8} className={c} /></>,
     gondola: <>{name(4, 3, 16)}<rect x={5} y={8} width={2.5} height={2} className={c} />{price(8.5, 7, 13, 9)}<rect x={22.5} y={7} width={5} height={4} rx={0.6} className={c} /></>,
   }
   return <svg viewBox="0 0 32 20" width={40} height={25} className="shrink-0 rounded bg-white ring-1 ring-slate-300" aria-hidden="true">{body[id]}</svg>
