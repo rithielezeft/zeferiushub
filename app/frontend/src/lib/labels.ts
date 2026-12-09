@@ -179,7 +179,7 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
   if (lay === 'codigo') {
     const bh = Math.max(5, Math.min(28, t.h * (o.name || o.price ? 0.5 : 0.7)))
     const one = `<div class="nm one" style="font-size:${fName}pt">${esc(it.name)}</div>`
-    return `<div class="l lc">${o.name ? one : ''}<div class="grow"></div>${bar(bh)}
+    return `<div class="l lc">${store_}${brand}${o.name ? one : ''}<div class="grow"></div>${bar(bh)}
       <div class="row">${o.code ? `<div class="cd" style="font-size:${Math.max(5, fName * 0.85)}pt">${esc(it.code)}</div>` : '<span></span>'}${o.price ? `<div class="pr" style="font-size:${Math.min(fName * 1.3, 14)}pt">${priceTxt}</div>` : ''}</div></div>`
   }
   if (lay === 'lado') {
@@ -192,12 +192,12 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
   }
   if (lay === 'simples') {
     const big = fitPt(t.h * 0.42, innerW, priceTxt.length)
-    return `<div class="l lp">${store_}${o.name ? `<div class="nm c" style="font-size:${Math.min(fName * 1.35, 20)}pt">${esc(it.name)}</div>` : ''}${attrs}<div class="grow"></div>${o.price ? `<div class="pr c" style="font-size:${big}pt">${priceTxt}</div>` : ''}<div class="grow"></div></div>`
+    return `<div class="l lp">${store_}${brand}${o.name ? `<div class="nm c" style="font-size:${Math.min(fName * 1.35, 20)}pt">${esc(it.name)}</div>` : ''}${attrs}<div class="grow"></div>${o.price ? `<div class="pr c" style="font-size:${big}pt">${priceTxt}</div>` : ''}<div class="grow"></div></div>`
   }
   if (lay === 'balanca') {
     const unit = esc((o.unit || 'kg').trim().slice(0, 8))
     const big = fitPt(t.h * 0.4, innerW * 0.78, priceTxt.length)
-    return `<div class="l">${store_}${o.name ? `<div class="nm" style="font-size:${Math.min(fName * 1.2, 16)}pt">${esc(it.name)}</div>` : ''}${attrs}<div class="grow"></div>
+    return `<div class="l">${store_}${brand}${o.name ? `<div class="nm" style="font-size:${Math.min(fName * 1.2, 16)}pt">${esc(it.name)}</div>` : ''}${attrs}<div class="grow"></div>
       ${o.price ? `<div class="pu"><span class="pr" style="font-size:${big}pt">${priceTxt}</span><span class="un" style="font-size:${Math.max(6, big * 0.32)}pt">/${unit}</span></div>` : ''}
       ${t.h >= 28 ? bar(Math.min(10, t.h * 0.18), '70%') : ''}${t.h >= 22 ? codeH : ''}</div>`
   }
@@ -208,7 +208,8 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
     const pTxt = `${brl(Number(it.price))}${suf ? `/${suf.toUpperCase()}` : ''}`
     const fTxt = Math.max(5, Math.min(9, (innerW * 2.83) / (Math.max(label.length, 14) * 0.62)))
     const fP = Math.max(6, Math.min(13, (innerW * 2.83) / (pTxt.length * 0.62), t.h * 0.5))
-    return `<div class="l ad">${bar(Math.max(5, Math.min(12, t.h * 0.3)), '72%')}
+    const top = [o.store ? store.name : '', o.brand && it.brand ? it.brand : ''].filter(Boolean).join(' · ')
+    return `<div class="l ad">${top ? `<div class="br c" style="font-size:${Math.max(4.5, fTxt * 0.85)}pt;line-height:1.1">${esc(top)}</div>` : ''}${bar(Math.max(5, Math.min(12, t.h * (top ? 0.24 : 0.3))), '72%')}
       ${o.code || it.ref ? `<div class="mono" style="font-size:${Math.max(5, fTxt * 0.95)}pt">${esc(it.ref || it.code)}</div>` : ''}
       ${o.name ? `<div class="mono nm2" style="font-size:${fTxt}pt">${esc(label)}</div>` : ''}${attrs}
       <div class="grow"></div>${o.price ? `<div class="mono pr2" style="font-size:${fP}pt">${esc(pTxt)}</div>` : ''}<div class="grow"></div></div>`
@@ -218,7 +219,7 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
     const cur = (it.variant ?? '').trim().toUpperCase().replace(/^TAM\.?\s*/, '')
     const rows = (o.sizes ?? DEFAULT_SIZES).split(/\n/).map((r) => r.split(/[\s,;]+/).filter(Boolean)).filter((r) => r.length)
     const maxCols = Math.max(1, ...rows.map((r) => r.length))
-    const dia = Math.min((t.w - 4) / maxCols - 0.8, t.h * 0.075, 7.5)
+    const dia = Math.min((t.w - 4) / maxCols - 0.8, t.h * (t.h < 75 ? 0.064 : 0.075), 7.5)
     const grid = rows.map((r) => `<div class="gr">${r.map((sz) => {
       const on = sz.toUpperCase() === cur
       return `<span class="cir${on ? ' on' : ''}" style="width:${dia}mm;height:${dia}mm;font-size:${Math.max(4.5, dia * (sz.length > 2 ? 1.05 : 1.45))}pt">${esc(sz)}</span>`
@@ -236,6 +237,7 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
       ${grid ? `<div class="grade">${grid}</div>` : ''}
       <div class="box">${bar(Math.min(9, t.h * 0.11), '78%')}
         ${o.code || it.ref ? `<div class="mono" style="font-size:${Math.max(4.5, fTxt)}pt">${esc(it.ref || it.code)}</div>` : ''}
+        ${o.brand && it.brand ? `<div class="mono" style="font-size:${Math.max(4.5, fTxt * 0.9)}pt">${esc(it.brand.toUpperCase())}</div>` : ''}
         ${o.name ? `<div class="mono nm2" style="font-size:${fTxt}pt">${esc(nm)}</div>` : ''}
         ${o.price ? `<div class="mono pr2" style="font-size:${fP}pt">${esc(pTxt)}</div>` : ''}</div>
       <div class="grow"></div>
@@ -247,7 +249,7 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
     // aba esquerda | rabicho (livre) | aba direita
     const hh = t.h - 1.2
     return `<div class="l lj">
-      <div class="ja">${o.price ? `<div class="pr" style="font-size:${fitPt(hh * 0.62, t.w * 0.3 - 2, priceTxt.length)}pt">${priceTxt}</div>` : ''}${o.name ? `<div class="nm one" style="font-size:${Math.max(4.5, hh * 0.9)}pt">${esc(it.name)}</div>` : ''}</div>
+      <div class="ja">${o.store || (o.brand && it.brand) ? `<div class="br" style="font-size:${Math.max(4, hh * 0.6)}pt;line-height:1">${esc(o.brand && it.brand ? it.brand : store.name)}</div>` : ''}${o.price ? `<div class="pr" style="font-size:${fitPt(hh * (o.store || (o.brand && it.brand) ? 0.45 : 0.62), t.w * 0.3 - 2, priceTxt.length)}pt">${priceTxt}</div>` : ''}${o.name ? `<div class="nm one" style="font-size:${Math.max(4.5, hh * 0.9)}pt">${esc(it.name)}</div>` : ''}</div>
       <div class="jt"></div>
       <div class="ja">${o.barcode && t.w * 0.3 - 2 >= barcodeModules(it.code) * 0.15 ? `<div class="bc" style="height:${hh * (o.code ? 0.62 : 0.95)}mm">${smartBarcodeSvg(it.code, 50).replace('<svg ', '<svg width="100%" height="100%" ')}</div>` : ''}${o.code ? `<div class="cd" style="font-size:${Math.max(4.5, hh * 0.8)}pt">${esc(it.code)}</div>` : ''}</div>
     </div>`
@@ -277,7 +279,7 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
       <div class="gb">${gBar}${o.code ? `<div class="cd" style="font-size:${Math.max(5, gName * 0.55)}pt">${esc(it.code)}</div>` : ''}</div>
     </div>`
   }
-  if (tiny) return `<div class="l tiny">${o.name ? nameH : ''}${barH_}<div class="row">${codeH}${priceH}</div></div>`
+  if (tiny) return `<div class="l tiny">${o.store || (o.brand && it.brand) ? `<div class="br" style="font-size:${Math.max(4, fName * 0.75)}pt">${esc([o.store ? store.name : '', o.brand && it.brand ? it.brand : ''].filter(Boolean).join(' · '))}</div>` : ''}${o.name ? nameH : ''}${barH_}<div class="row">${codeH}${priceH}</div></div>`
   return `<div class="l">
       ${o.store ? `<div class="st" style="font-size:${fName * 0.75}pt">${esc(store.name)}</div>` : ''}
       ${brand}${o.name ? nameH : ''}${attrs}
@@ -322,6 +324,7 @@ export function labelsDocument(items: LabelItem[], t: LabelTemplate, o: LabelOpt
     .pu { display: flex; align-items: baseline; gap: .6mm; white-space: nowrap; } .pu .un { font-weight: 700; }
     .l.lj { flex-direction: row; padding: .5mm 1mm; gap: 0; align-items: stretch; }
     .lj .ja { width: 30%; display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; overflow: hidden; }
+    .l:not(.ls):not(.lj) > :not(.grow) { flex-shrink: 0; } /* nada some quando falta espaço (nome da loja, marca) */
     .mono { font-family: 'Courier New', Courier, monospace; line-height: 1.15; text-align: center; width: 100%; }
     .l.ad { align-items: center; text-align: center; padding-top: 1mm; }
     .ad .bc, .tg .bc { margin: 0 auto .4mm; }
