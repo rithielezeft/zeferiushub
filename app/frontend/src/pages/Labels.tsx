@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowLeft, Barcode, Check, ChevronDown, ChevronRight, Eraser, Layers, PackageOpen, Printer, Ruler, Search, Tag, Wand2 } from 'lucide-react'
+import { ArrowLeft, Barcode, Check, ChevronDown, ChevronRight, Eraser, Layers, LayoutTemplate, PackageOpen, Printer, Ruler, Search, Tag, Wand2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { brl } from '../lib/format'
 import { barcodeModules } from '../lib/barcode'
 import {
-  CUSTOM_STORE, LABEL_OPTIONS_DEFAULT, LABEL_TEMPLATES, LAST_STORE, labelsDocument, perPage, rollWidth,
+  CUSTOM_STORE, LABEL_LAYOUTS, LABEL_OPTIONS_DEFAULT, LABEL_TEMPLATES, LAST_STORE, labelsDocument, layoutFor, perPage, rollWidth, type LabelLayout,
   type LabelItem, type LabelOptions, type LabelTemplate,
 } from '../lib/labels'
 import { productCode, useProducts, type Product } from './Stock'
@@ -202,6 +202,35 @@ export default function Labels() {
               )}
             </Card>
 
+            <Card className="flex flex-col gap-3 p-4" data-testid="label-layouts">
+              <p className="flex items-center gap-2 font-semibold"><LayoutTemplate size={17} /> Layout da etiqueta</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {LABEL_LAYOUTS.map((l) => {
+                  const on = (opt.layout ?? 'auto') === l.id
+                  const eff = l.id === 'auto' ? layoutFor(tpl, { ...opt, layout: 'auto' }) : l.id
+                  return (
+                    <button key={l.id} type="button" onClick={() => setOpt({ ...opt, layout: l.id })} aria-pressed={on} title={l.desc} data-testid={`label-layout-${l.id}`}
+                      className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm ring-1 transition ${on ? 'bg-brand-50 font-semibold text-brand-700 ring-brand-400' : 'ring-slate-200 hover:bg-slate-50'}`}>
+                      <LayoutIcon id={eff} active={on} />
+                      <span className="min-w-0 leading-tight">{l.name}{l.id === 'auto' && <span className="block text-[11px] font-normal text-slate-500">{LABEL_LAYOUTS.find((x) => x.id === eff)?.id === 'auto' ? 'pelo tamanho' : LABEL_LAYOUTS.find((x) => x.id === eff)?.name}</span>}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="text-xs text-slate-500">{LABEL_LAYOUTS.find((l) => l.id === (opt.layout ?? 'auto'))?.desc}</p>
+              {layoutFor(tpl, opt) === 'balanca' && (
+                <Field label="Unidade do preço"><Input value={opt.unit ?? 'kg'} onChange={(e) => setOpt({ ...opt, unit: e.target.value })} placeholder="kg, un., 100 g" className="sm:w-40" data-testid="label-unit" /></Field>
+              )}
+              <div className="flex flex-wrap items-end gap-3 rounded-lg bg-slate-50 p-3">
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!opt.rotate} onChange={(e) => setOpt({ ...opt, rotate: e.target.checked })} data-testid="label-rotate" /> Girar 90° <span className="text-xs text-slate-500">(impressora que puxa a etiqueta de lado)</span></label>
+                <div className="flex items-end gap-2">
+                  <Field label="Mover → (mm)"><Input inputMode="decimal" className="w-20" value={String(opt.dx ?? 0)} onChange={(e) => setOpt({ ...opt, dx: Number(e.target.value.replace(',', '.')) || 0 })} data-testid="label-dx" /></Field>
+                  <Field label="Mover ↓ (mm)"><Input inputMode="decimal" className="w-20" value={String(opt.dy ?? 0)} onChange={(e) => setOpt({ ...opt, dy: Number(e.target.value.replace(',', '.')) || 0 })} data-testid="label-dy" /></Field>
+                </div>
+                <p className="basis-full text-xs text-slate-500">Saiu torto ou cortado? Ajuste em milímetros (use número negativo para o outro lado) e imprima um teste com o contorno ligado.</p>
+              </div>
+            </Card>
+
             <Card className="flex flex-col gap-2 p-4">
               <p className="flex items-center gap-2 font-semibold"><Tag size={17} /> O que aparece</p>
               <div className="grid grid-cols-2 gap-1.5">
@@ -386,4 +415,24 @@ function ProductRow({ p, code, qty, onQty, title, sub, testid }: { p: Product; c
       <Input className="w-20 text-right" inputMode="numeric" placeholder="0" value={qty} onChange={(e) => onQty(e.target.value.replace(/\D/g, ''))} aria-label={`Etiquetas de ${p.name}`} data-testid="label-qty" />
     </li>
   )
+}
+
+/** Desenho do layout: onde ficam nome (linhas), preço (bloco) e código de barras (listras). */
+function LayoutIcon({ id, active }: { id: LabelLayout; active: boolean }) {
+  const c = active ? 'fill-brand-600' : 'fill-slate-500'
+  const bars = (x: number, y: number, w: number, h: number) => Array.from({ length: Math.floor(w / 1.6) }, (_, i) => <rect key={i} x={x + i * 1.6} y={y} width={i % 3 === 0 ? 1 : 0.6} height={h} className={c} />)
+  const name = (x: number, y: number, w: number) => <rect x={x} y={y} width={w} height={1.6} rx={0.5} className={c} />
+  const price = (x: number, y: number, w: number, h: number) => <rect x={x} y={y} width={w} height={h} rx={0.8} className={c} />
+  const body: Record<LabelLayout, ReactNode> = {
+    auto: <>{name(3, 3, 20)}{bars(3, 9, 14, 7)}{price(19, 11, 10, 5)}</>,
+    preco: <>{name(8, 3, 16)}{price(5, 7, 22, 7)}<rect x={11} y={16} width={10} height={1} className={c} /></>,
+    codigo: <>{name(3, 3, 14)}{bars(3, 6.5, 26, 9)}<rect x={3} y={16.5} width={10} height={1} className={c} /><rect x={22} y={16.2} width={7} height={1.6} className={c} /></>,
+    lado: <>{bars(3, 3, 12, 12)}<rect x={3} y={16} width={10} height={1} className={c} />{name(17, 3, 12)}{name(17, 6, 9)}{price(17, 11, 12, 5)}</>,
+    simples: <>{name(6, 3, 20)}{name(9, 6, 14)}{price(5, 10, 22, 6)}</>,
+    balanca: <>{name(3, 3, 18)}{price(3, 8, 16, 7)}<rect x={20.5} y={12} width={7} height={2} rx={0.5} className={c} /></>,
+    joia: <>{price(2, 6, 8, 6)}<rect x={11} y={8.5} width={10} height={1} className="fill-slate-300" />{bars(22, 5, 8, 8)}</>,
+    tag: <><circle cx={16} cy={3.2} r={1.2} className={c} /><rect x={3} y={5.3} width={26} height={0.4} className={c} />{name(9, 7.5, 14)}{price(10, 11, 12, 3)}{bars(9, 15, 14, 2.5)}</>,
+    gondola: <>{name(4, 3, 16)}<rect x={5} y={8} width={2.5} height={2} className={c} />{price(8.5, 7, 13, 9)}<rect x={22.5} y={7} width={5} height={4} rx={0.6} className={c} /></>,
+  }
+  return <svg viewBox="0 0 32 20" width={40} height={25} className="shrink-0 rounded bg-white ring-1 ring-slate-300" aria-hidden="true">{body[id]}</svg>
 }

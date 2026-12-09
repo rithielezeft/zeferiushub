@@ -1119,6 +1119,9 @@
   .grow {
     flex-grow: 1;
   }
+  .basis-full {
+    flex-basis: 100%;
+  }
   .origin-top-left {
     transform-origin: 0 0;
   }
@@ -2065,8 +2068,17 @@
   .fill-amber-400 {
     fill: var(--color-amber-400);
   }
+  .fill-brand-600 {
+    fill: var(--color-brand-600);
+  }
   .fill-sky-200 {
     fill: var(--color-sky-200);
+  }
+  .fill-slate-300 {
+    fill: var(--color-slate-300);
+  }
+  .fill-slate-500 {
+    fill: var(--color-slate-500);
   }
   .object-contain {
     object-fit: contain;
@@ -3260,6 +3272,9 @@
     }
     .sm\:w-36 {
       width: calc(var(--spacing) * 36);
+    }
+    .sm\:w-40 {
+      width: calc(var(--spacing) * 40);
     }
     .sm\:w-44 {
       width: calc(var(--spacing) * 44);

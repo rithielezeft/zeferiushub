@@ -14,7 +14,22 @@ export interface LabelTemplate {
   logo?: boolean                      // tag com logotipo
   cut?: boolean                       // folha comum: linhas para recortar
   gondola?: boolean                   // etiqueta de gôndola/prateleira: preço bem grande
+  layout?: LabelLayout                // layout que este modelo usa quando o layout escolhido é "Automático"
 }
+
+/** Como o conteúdo é arrumado dentro da etiqueta (vale para qualquer modelo). */
+export type LabelLayout = 'auto' | 'preco' | 'codigo' | 'lado' | 'simples' | 'balanca' | 'joia' | 'tag' | 'gondola'
+export const LABEL_LAYOUTS: { id: LabelLayout; name: string; desc: string }[] = [
+  { id: 'auto', name: 'Automático', desc: 'O sistema arruma conforme o tamanho da etiqueta' },
+  { id: 'preco', name: 'Preço em destaque', desc: 'Preço grande no meio, nome em cima e código pequeno' },
+  { id: 'codigo', name: 'Código de barras grande', desc: 'Para conferir e vender pelo leitor: barras altas e número' },
+  { id: 'lado', name: 'Lado a lado', desc: 'Código de barras à esquerda, nome e preço à direita' },
+  { id: 'simples', name: 'Só nome e preço', desc: 'Sem código de barras, letras grandes' },
+  { id: 'balanca', name: 'Preço por kg / unidade', desc: 'Nome, preço e “por kg” ou “un.”, como em mercado e padaria' },
+  { id: 'joia', name: 'Joia (rabicho)', desc: 'Preço numa aba e código na outra; o meio fica livre para dobrar' },
+  { id: 'tag', name: 'Tag de roupa', desc: 'Vertical, com furo, tamanho em destaque' },
+  { id: 'gondola', name: 'Gôndola', desc: 'Preço bem grande, com reais e centavos separados' },
+]
 const A4 = { pageW: 210, pageH: 297 }
 const LETTER = { pageW: 215.9, pageH: 279.4 }
 /** Folha com as etiquetas centralizadas (margens calculadas). */
@@ -44,6 +59,23 @@ export const LABEL_TEMPLATES: LabelTemplate[] = [
   { id: 'r-35x50-2-tag', group: 'Rolo térmico', name: 'Tag 35 × 50 mm, 2 colunas', kind: 'roll', cols: 2, w: 35, h: 50, gapX: 2, gapY: 0, top: 0, left: 1, tag: true },
   { id: 'r-50x80-1-tag', group: 'Rolo térmico', name: 'Tag 50 × 80 mm, 1 coluna (roupa grande, calçado)', kind: 'roll', cols: 1, w: 50, h: 80, gapX: 0, gapY: 0, top: 0, left: 1, tag: true, logo: true },
   { id: 'r-100x30-gondola', group: 'Rolo térmico', name: 'Gôndola 100 × 30 mm, 1 coluna (preço grande)', kind: 'roll', cols: 1, w: 100, h: 30, gapX: 0, gapY: 0, top: 0, left: 1, gondola: true },
+  { id: 'r-40x30-2', group: 'Rolo térmico', name: 'Etiqueta 40 × 30 mm, 2 colunas', kind: 'roll', cols: 2, w: 40, h: 30, gapX: 2, gapY: 0, top: 0, left: 1 },
+  { id: 'r-50x30-2', group: 'Rolo térmico', name: 'Etiqueta 50 × 30 mm, 2 colunas', kind: 'roll', cols: 2, w: 50, h: 30, gapX: 2, gapY: 0, top: 0, left: 1 },
+  { id: 'r-50x40-2', group: 'Rolo térmico', name: 'Etiqueta 50 × 40 mm, 2 colunas', kind: 'roll', cols: 2, w: 50, h: 40, gapX: 2, gapY: 0, top: 0, left: 1 },
+  { id: 'r-50x40-1', group: 'Rolo térmico', name: 'Etiqueta 50 × 40 mm, 1 coluna', kind: 'roll', cols: 1, w: 50, h: 40, gapX: 0, gapY: 0, top: 0, left: 1 },
+  { id: 'r-30x15-3', group: 'Rolo térmico', name: 'Etiqueta 30 × 15 mm, 3 colunas (mini)', kind: 'roll', cols: 3, w: 30, h: 15, gapX: 2, gapY: 0, top: 0, left: 1 },
+  { id: 'r-60x50-1', group: 'Rolo térmico', name: 'Etiqueta 60 × 50 mm, 1 coluna', kind: 'roll', cols: 1, w: 60, h: 50, gapX: 0, gapY: 0, top: 0, left: 1 },
+  { id: 'r-70x30-1', group: 'Rolo térmico', name: 'Etiqueta 70 × 30 mm, 1 coluna', kind: 'roll', cols: 1, w: 70, h: 30, gapX: 0, gapY: 0, top: 0, left: 1, layout: 'lado' },
+  { id: 'r-75x50-1', group: 'Rolo térmico', name: 'Etiqueta 75 × 50 mm, 1 coluna', kind: 'roll', cols: 1, w: 75, h: 50, gapX: 0, gapY: 0, top: 0, left: 1 },
+  { id: 'r-80x40-1', group: 'Rolo térmico', name: 'Etiqueta 80 × 40 mm, 1 coluna', kind: 'roll', cols: 1, w: 80, h: 40, gapX: 0, gapY: 0, top: 0, left: 1, layout: 'lado' },
+  { id: 'r-100x40-gondola', group: 'Rolo térmico', name: 'Gôndola 100 × 40 mm, 1 coluna (preço grande)', kind: 'roll', cols: 1, w: 100, h: 40, gapX: 0, gapY: 0, top: 0, left: 1, gondola: true },
+  { id: 'r-100x75-1', group: 'Rolo térmico', name: 'Etiqueta 100 × 75 mm, 1 coluna', kind: 'roll', cols: 1, w: 100, h: 75, gapX: 0, gapY: 0, top: 0, left: 1, layout: 'preco' },
+  { id: 'r-100x100-1', group: 'Rolo térmico', name: 'Etiqueta 100 × 100 mm, 1 coluna', kind: 'roll', cols: 1, w: 100, h: 100, gapX: 0, gapY: 0, top: 0, left: 1, layout: 'preco' },
+  { id: 'r-100x150-1', group: 'Rolo térmico', name: 'Etiqueta 100 × 150 mm, 1 coluna (grande / caixa)', kind: 'roll', cols: 1, w: 100, h: 150, gapX: 0, gapY: 0, top: 0, left: 1, layout: 'preco' },
+  { id: 'r-joia-92x10', group: 'Rolo térmico', name: 'Joia (rabicho) 92 × 10 mm', kind: 'roll', cols: 1, w: 92, h: 10, gapX: 0, gapY: 0, top: 0, left: 2, layout: 'joia' },
+  { id: 'r-joia-95x12', group: 'Rolo térmico', name: 'Joia (rabicho) 95 × 12 mm', kind: 'roll', cols: 1, w: 95, h: 12, gapX: 0, gapY: 0, top: 0, left: 2, layout: 'joia' },
+  { id: 'r-40x70-2-tag', group: 'Rolo térmico', name: 'Tag 40 × 70 mm, 2 colunas, 1 picote', kind: 'roll', cols: 2, w: 40, h: 70, gapX: 2, gapY: 0, top: 0, left: 1, tag: true },
+  { id: 'r-30x50-3-tag', group: 'Rolo térmico', name: 'Tag 30 × 50 mm, 3 colunas', kind: 'roll', cols: 3, w: 30, h: 50, gapX: 2, gapY: 0, top: 0, left: 1, tag: true },
   { id: 'r-cupom-58', group: 'Rolo térmico', name: 'Impressora de cupom 58 mm (etiqueta 48 × 30 mm)', kind: 'roll', cols: 1, w: 48, h: 30, gapX: 0, gapY: 0, top: 0, left: 5 },
   { id: 'r-cupom-80', group: 'Rolo térmico', name: 'Impressora de cupom 80 mm (etiqueta 72 × 40 mm)', kind: 'roll', cols: 1, w: 72, h: 40, gapX: 0, gapY: 0, top: 0, left: 4 },
   // Folha A4 Pimaco
@@ -79,8 +111,19 @@ export const LABEL_TEMPLATES: LabelTemplate[] = [
 export interface LabelOptions {
   name: boolean; price: boolean; barcode: boolean; code: boolean; store: boolean; brand: boolean; attrs: boolean; outline: boolean
   oldPrice?: boolean
+  layout?: LabelLayout                // 'auto' = o do modelo
+  rotate?: boolean                    // girar o conteúdo 90° (impressora que puxa a etiqueta de lado)
+  dx?: number; dy?: number            // ajuste fino da posição (mm), para alinhar com o papel
+  unit?: string                       // texto do layout "por kg / unidade" (ex.: kg, un., 100 g)
 }
-export const LABEL_OPTIONS_DEFAULT: LabelOptions = { name: true, price: true, barcode: true, code: true, store: false, brand: false, attrs: true, outline: false }
+export const LABEL_OPTIONS_DEFAULT: LabelOptions = { name: true, price: true, barcode: true, code: true, store: false, brand: false, attrs: true, outline: false, layout: 'auto', rotate: false, dx: 0, dy: 0, unit: 'kg' }
+
+/** Layout que vale de fato para este modelo. */
+export function layoutFor(t: LabelTemplate, o: LabelOptions): LabelLayout {
+  if (o.layout && o.layout !== 'auto') return o.layout
+  if (t.layout) return t.layout
+  return t.tag ? 'tag' : t.gondola ? 'gondola' : 'auto'
+}
 
 export interface LabelItem { name: string; price: number; code: string; brand?: string | null; attrs?: string; variant?: string | null; base?: string }
 
@@ -94,7 +137,7 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
   if (!it) return '<div class="l empty"></div>'
   const small = Math.min(t.w, t.h)
   const tiny = t.h < 19 || t.w < 28
-  const tag = !!t.tag
+  const tag = layoutFor(t, o) === 'tag'
   // pontos tipográficos proporcionais à etiqueta
   const fName = tag ? Math.min(9, t.w * 0.2) : tiny ? Math.max(5, t.h * 0.33) : Math.min(11, Math.max(6, small * 0.27))
   const fPrice = tag ? Math.min(16, t.w * 0.38) : tiny ? Math.max(6.5, t.h * 0.45) : Math.min(26, Math.max(8, small * 0.48))
@@ -108,7 +151,54 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
   const priceH = o.price ? `<div class="pr" style="font-size:${fPrice}pt">${esc(brl(Number(it.price)))}</div>` : ''
   const barH_ = showBar ? `<div class="bc" style="height:${barH}mm">${smartBarcodeSvg(it.code, 50).replace('<svg ', '<svg width="100%" height="100%" ')}</div>` : ''
   const codeH = o.code ? `<div class="cd" style="font-size:${Math.max(4.5, fName * 0.72)}pt">${esc(it.code)}</div>` : ''
-  if (tag) {
+  const lay = layoutFor(t, o)
+  const bar = (hmm: number, wcss = '100%') => (o.barcode && fits ? `<div class="bc" style="height:${hmm}mm;width:${wcss}">${smartBarcodeSvg(it.code, 50).replace('<svg ', '<svg width="100%" height="100%" ')}</div>` : '')
+  const priceTxt = esc(brl(Number(it.price)))
+  /** maior letra (pt) que cabe: altura disponível (mm) e largura disponível para n caracteres */
+  const fitPt = (hmm: number, wmm: number, chars: number) => Math.max(5, Math.min(hmm * 2.6, (wmm * 2.83) / (Math.max(chars, 3) * 0.58)))
+  const innerW = t.w - 2 * Math.min(2.2, t.w * 0.05)
+  const store_ = o.store ? `<div class="st" style="font-size:${Math.max(5, fName * 0.75)}pt">${esc(store.name)}</div>` : ''
+  if (lay === 'preco') {
+    const big = fitPt(t.h * (o.barcode && fits ? 0.36 : 0.5), innerW, priceTxt.length)
+    return `<div class="l lp">${store_}${brand}${o.name ? `<div class="nm c" style="font-size:${Math.min(fName * 1.15, 16)}pt">${esc(it.name)}</div>` : ''}${attrs}
+      <div class="grow"></div>${o.price ? `<div class="pr c" style="font-size:${big}pt">${priceTxt}</div>` : ''}<div class="grow"></div>
+      ${t.h >= 24 ? bar(Math.min(14, t.h * 0.2), '80%') : ''}${codeH ? `<div class="c">${codeH}</div>` : ''}</div>`
+  }
+  if (lay === 'codigo') {
+    const bh = Math.max(5, Math.min(28, t.h * (o.name || o.price ? 0.5 : 0.7)))
+    const one = `<div class="nm one" style="font-size:${fName}pt">${esc(it.name)}</div>`
+    return `<div class="l lc">${o.name ? one : ''}<div class="grow"></div>${bar(bh)}
+      <div class="row">${o.code ? `<div class="cd" style="font-size:${Math.max(5, fName * 0.85)}pt">${esc(it.code)}</div>` : '<span></span>'}${o.price ? `<div class="pr" style="font-size:${Math.min(fName * 1.3, 14)}pt">${priceTxt}</div>` : ''}</div></div>`
+  }
+  if (lay === 'lado') {
+    const leftW = o.barcode && fits ? 0.5 : 0
+    const big = fitPt(t.h * 0.42, innerW * (1 - leftW) - 1.5, priceTxt.length)
+    return `<div class="l ls">
+      ${leftW ? `<div class="lsl">${bar(Math.max(5, t.h * 0.62))}${codeH}</div>` : ''}
+      <div class="lsr">${store_}${brand}${o.name ? `<div class="nm" style="font-size:${fName}pt">${esc(it.name)}</div>` : ''}${attrs}<div class="grow"></div>${o.price ? `<div class="pr" style="font-size:${big}pt">${priceTxt}</div>` : ''}${leftW ? '' : codeH}</div>
+    </div>`
+  }
+  if (lay === 'simples') {
+    const big = fitPt(t.h * 0.42, innerW, priceTxt.length)
+    return `<div class="l lp">${store_}${o.name ? `<div class="nm c" style="font-size:${Math.min(fName * 1.35, 20)}pt">${esc(it.name)}</div>` : ''}${attrs}<div class="grow"></div>${o.price ? `<div class="pr c" style="font-size:${big}pt">${priceTxt}</div>` : ''}<div class="grow"></div></div>`
+  }
+  if (lay === 'balanca') {
+    const unit = esc((o.unit || 'kg').trim().slice(0, 8))
+    const big = fitPt(t.h * 0.4, innerW * 0.78, priceTxt.length)
+    return `<div class="l">${store_}${o.name ? `<div class="nm" style="font-size:${Math.min(fName * 1.2, 16)}pt">${esc(it.name)}</div>` : ''}${attrs}<div class="grow"></div>
+      ${o.price ? `<div class="pu"><span class="pr" style="font-size:${big}pt">${priceTxt}</span><span class="un" style="font-size:${Math.max(6, big * 0.32)}pt">/${unit}</span></div>` : ''}
+      ${t.h >= 28 ? bar(Math.min(10, t.h * 0.18), '70%') : ''}${t.h >= 22 ? codeH : ''}</div>`
+  }
+  if (lay === 'joia') {
+    // aba esquerda | rabicho (livre) | aba direita
+    const hh = t.h - 1.2
+    return `<div class="l lj">
+      <div class="ja">${o.price ? `<div class="pr" style="font-size:${fitPt(hh * 0.62, t.w * 0.3 - 2, priceTxt.length)}pt">${priceTxt}</div>` : ''}${o.name ? `<div class="nm one" style="font-size:${Math.max(4.5, hh * 0.9)}pt">${esc(it.name)}</div>` : ''}</div>
+      <div class="jt"></div>
+      <div class="ja">${o.barcode && t.w * 0.3 - 2 >= barcodeModules(it.code) * 0.15 ? `<div class="bc" style="height:${hh * (o.code ? 0.62 : 0.95)}mm">${smartBarcodeSvg(it.code, 50).replace('<svg ', '<svg width="100%" height="100%" ')}</div>` : ''}${o.code ? `<div class="cd" style="font-size:${Math.max(4.5, hh * 0.8)}pt">${esc(it.code)}</div>` : ''}</div>
+    </div>`
+  }
+  if (lay === 'tag') {
     // tag de roupa: nome do produto e o tamanho/variação em destaque no meio
     const tagName = it.variant && it.base ? it.base : it.name
     const size = it.variant ? `<div class="grow"></div><div class="sz" style="font-size:${Math.min(22, t.w * 0.5) * (it.variant.length > 3 ? 0.6 : 1)}pt">${esc(it.variant)}</div>` : ''
@@ -118,7 +208,7 @@ function labelHtml(it: LabelItem | null, t: LabelTemplate, o: LabelOptions, stor
       ${brand}${o.name ? `<div class="nm" style="font-size:${fName}pt">${esc(tagName)}</div>` : ''}${attrs}
       ${size}<div class="grow"></div>${priceH}${barH_}${codeH}</div>`
   }
-  if (t.gondola) {
+  if (lay === 'gondola') {
     // gôndola: preço ocupa o espaço; o nome em cima; código embaixo (se couber)
     const k = Math.min(t.w / 1.6, t.h)
     const gPrice = Math.max(14, Math.min(150, k * 1.15))
@@ -151,10 +241,14 @@ export function labelsDocument(items: LabelItem[], t: LabelTemplate, o: LabelOpt
   if (!pages.length) pages.push([])
   const pw = t.kind === 'sheet' ? t.pageW! : rollWidth(t)
   const ph = t.kind === 'sheet' ? t.pageH! : t.h + t.gapY
+  const dx = Number(o.dx) || 0, dy = Number(o.dy) || 0
+  // girar: o conteúdo é montado com largura e altura trocadas e virado 90°
+  const inner = o.rotate ? { ...t, w: t.h, h: t.w } : t
   const pageHtml = (cs: (LabelItem | null)[]) => `<div class="pg">${Array.from({ length: per }, (_, k) => {
     const c = k % t.cols, r = Math.floor(k / t.cols)
-    const x = t.left + c * (t.w + t.gapX), y = (t.kind === 'sheet' ? t.top : 0) + r * (t.h + t.gapY)
-    return `<div class="cell" style="left:${x}mm;top:${y}mm">${labelHtml(cs[k] ?? null, t, o, store)}</div>`
+    const x = t.left + c * (t.w + t.gapX) + dx, y = (t.kind === 'sheet' ? t.top : 0) + r * (t.h + t.gapY) + dy
+    const body = labelHtml(cs[k] ?? null, inner, o, store)
+    return `<div class="cell" style="left:${x}mm;top:${y}mm">${o.rotate ? `<div class="rot">${body}</div>` : body}</div>`
   }).join('')}</div>`
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Etiquetas</title><style>
     @page { size: ${pw}mm ${ph}mm; margin: 0; }
@@ -164,6 +258,17 @@ export function labelsDocument(items: LabelItem[], t: LabelTemplate, o: LabelOpt
     .pg { position: relative; width: ${pw}mm; height: ${ph}mm; overflow: hidden; page-break-after: always; break-after: page; }
     .pg:last-child { page-break-after: auto; break-after: auto; }
     .cell { position: absolute; width: ${t.w}mm; height: ${t.h}mm; }
+    .rot { position: absolute; left: 0; top: 0; width: ${t.h}mm; height: ${t.w}mm; transform: translateX(${t.w}mm) rotate(90deg); transform-origin: top left; }
+    .c { text-align: center; } .nm.c { text-align: center; }
+    .l.lp { align-items: stretch; } .lp .pr { letter-spacing: -.01em; }
+    .lc .bc { margin-top: .4mm; }
+    .l.ls { flex-direction: row; gap: 1.5mm; align-items: stretch; }
+    .lsl { width: 50%; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+    .lsr { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .pu { display: flex; align-items: baseline; gap: .6mm; white-space: nowrap; } .pu .un { font-weight: 700; }
+    .l.lj { flex-direction: row; padding: .5mm 1mm; gap: 0; align-items: stretch; }
+    .lj .ja { width: 30%; display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; overflow: hidden; }
+    .lj .jt { flex: 1; } .lj .pr { line-height: 1; } .lj .nm { width: 100%; text-align: center; } .lj .bc { margin: 0; } .lj .cd { line-height: 1; }
     .l { width: 100%; height: 100%; display: flex; flex-direction: column; padding: ${Math.min(2, t.h * 0.07)}mm ${Math.min(2.2, t.w * 0.05)}mm; overflow: hidden;
          ${o.outline || t.cut ? `outline: 0.2mm ${t.cut ? 'dashed' : 'solid'} #999; outline-offset: -0.1mm;` : ''} }
     .l.empty { outline: ${preview ? '0.2mm dotted #ccc' : 'none'}; }
