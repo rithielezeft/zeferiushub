@@ -49,22 +49,47 @@ const standalone = () => typeof window !== 'undefined' && (window.matchMedia?.('
 export function InstallApp({ className = '' }: { className?: string }) {
   const [, tick] = useState(0)
   const [help, setHelp] = useState(false)
-  useEffect(() => { const f = () => tick((x) => x + 1); window.addEventListener('zh-install-change', f); return () => window.removeEventListener('zh-install-change', f) }, [])
-  if (standalone()) return null
+  const [waiting, setWaiting] = useState(false)
+  const [installed, setInstalled] = useState(false)
+  useEffect(() => {
+    const f = () => tick((x) => x + 1)
+    const done = () => setInstalled(true)
+    window.addEventListener('zh-install-change', f); window.addEventListener('appinstalled', done)
+    return () => { window.removeEventListener('zh-install-change', f); window.removeEventListener('appinstalled', done) }
+  }, [])
+  if (standalone() || installed) return null
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
+  const ready = !!getDeferred()
+
+  /** Abre direto a janela de instalação do navegador. Se o navegador ainda não liberou, espera um instante por ela. */
   async function install() {
-    const deferred = getDeferred()
-    if (deferred) {
-      await deferred.prompt()
-      const choice = await deferred.userChoice.catch(() => null)
-      win().__zhInstall = null; tick((x) => x + 1)
-      if (choice) return
+    let deferred = getDeferred()
+    if (!deferred && !ios) {
+      setWaiting(true)
+      deferred = await new Promise<BIPEvent | null>((resolve) => {
+        const t = setTimeout(() => { window.removeEventListener('zh-install-change', on); resolve(getDeferred()) }, 3000)
+        function on() { if (getDeferred()) { clearTimeout(t); window.removeEventListener('zh-install-change', on); resolve(getDeferred()) } }
+        window.addEventListener('zh-install-change', on)
+      })
+      setWaiting(false)
     }
-    setHelp(true)
+    if (deferred) {
+      try {
+        await deferred.prompt()
+        const choice = await deferred.userChoice.catch(() => null)
+        win().__zhInstall = null; tick((x) => x + 1)
+        if (choice?.outcome === 'accepted') setInstalled(true)
+        return
+      } catch { /* o navegador recusou abrir: mostra o passo a passo */ }
+    }
+    setHelp(true) // iPhone (Safari não tem instalação automática) ou navegador sem suporte
   }
   return (
     <>
-      <button onClick={install} className={className} data-testid="install-app"><Download size={16} /> Instalar o app</button>
+      <button onClick={install} disabled={waiting} className={className} data-testid="install-app" data-ready={ready ? '1' : undefined}>
+        {waiting ? <RefreshCw size={16} className="animate-spin" /> : <Download size={16} />} {waiting ? 'Abrindo instalação…' : 'Instalar o app'}
+        {ready && !waiting && <span className="ml-auto h-2 w-2 rounded-full bg-emerald-500" aria-hidden />}
+      </button>
       {help && createPortal(
         <Modal open title="Instalar o Zeferius Hub" onClose={() => setHelp(false)}>
           <div className="flex flex-col gap-3 text-sm text-slate-700" data-testid="install-help">
