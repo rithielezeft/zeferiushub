@@ -3,7 +3,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { Lock, Sparkles } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import type { ItemKey, Module } from '../lib/supabase'
-import { MODULE_LABEL, fmtDate } from '../lib/format'
+import { MODULE_LABEL, PLAN_LABEL, fmtDate } from '../lib/format'
 import { freeDeadlines } from '../pages/Plans'
 import { Card } from './ui'
 
@@ -31,8 +31,19 @@ export function Upsell({ title, text }: { title: string; text?: string }) {
 
 /** Faixa no topo para contas no plano grátis. */
 export function FreeBanner() {
-  const { isFree, current, can } = useAuth()
+  const { isFree, current, can, trialUntil } = useAuth()
   if (!current) return null
+  if (trialUntil) {
+    // teste grátis do plano Profissional (15 dias)
+    const d = freeDeadlines(trialUntil)
+    const urgent = d.daysToBlock <= 2
+    return (
+      <div className={`flex flex-col gap-2 px-4 py-2 text-sm sm:flex-row sm:items-center sm:justify-between ${urgent ? 'bg-red-600 text-white' : 'bg-violet-600 text-white'}`} data-testid="trial-banner">
+        <p><Sparkles size={14} className="mr-1 inline" /> <b>Teste grátis do plano {PLAN_LABEL[current.tenant.plan]}</b>: {d.daysToBlock > 0 ? <>faltam <b>{d.daysToBlock} dia{d.daysToBlock > 1 ? 's' : ''}</b> (até {fmtDate(d.block)})</> : <>termina hoje</>}. Contrate um plano para continuar sem interrupção.</p>
+        {can('owner', 'admin') && <Link to="/empresa/planos" className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg bg-white px-3 py-1.5 font-semibold text-violet-700"><Sparkles size={14} /> Escolher plano</Link>}
+      </div>
+    )
+  }
   if (!isFree) {
     // plano pago perto de vencer: faixa discreta para renovar
     const until = (current.tenant as { plan_paid_until?: string | null }).plan_paid_until

@@ -107,7 +107,7 @@ export function Signup() {
     )
 
   return (
-    <Shell title="Criar conta" subtitle="14 dias grátis, sem cartão">
+    <Shell title="Criar conta" subtitle="15 dias grátis com o plano Profissional completo, sem cartão">
       <form onSubmit={submit} className="flex flex-col gap-4">
         {error && <Alert>{error}</Alert>}
         <Field label="Seu nome">

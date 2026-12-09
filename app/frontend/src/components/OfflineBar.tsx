@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react'
+import { CloudOff, Download, Monitor, RefreshCw, Smartphone, TriangleAlert, X } from 'lucide-react'
+import { clearFailed, onOffline, syncQueue, offlineState } from '../lib/offline'
+import { Button, Modal } from './ui'
+
+/** Faixa de conexão: sem internet, enviando a fila ou alterações que não puderam ser enviadas. */
+export function OfflineBar() {
+  const [s, setS] = useState({ ...offlineState })
+  const [details, setDetails] = useState(false)
+  useEffect(() => onOffline(setS), [])
+  if (s.online && !s.pending && !s.syncing && !s.failed.length) return null
+  return (
+    <>
+      <div className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-1.5 text-xs sm:text-sm ${!s.online ? 'bg-slate-800 text-white' : s.failed.length && !s.pending ? 'bg-red-600 text-white' : 'bg-sky-600 text-white'}`} data-testid="offline-bar">
+        {!s.online ? (
+          <span className="flex items-center gap-1.5"><CloudOff size={15} /> <b>Sem internet.</b> Você pode continuar usando: {s.pending ? <><b>{s.pending}</b> alteração(ões) guardada(s) neste aparelho</> : 'o que fizer fica guardado neste aparelho'} e será enviado quando a conexão voltar.</span>
+        ) : s.syncing || s.pending ? (
+          <span className="flex items-center gap-1.5"><RefreshCw size={15} className="animate-spin" /> Conexão de volta: enviando {s.pending} alteração(ões) feita(s) sem internet…</span>
+        ) : (
+          <span className="flex items-center gap-1.5"><TriangleAlert size={15} /> {s.failed.length} alteração(ões) feita(s) sem internet não puderam ser enviadas.</span>
+        )}
+        {s.online && s.pending > 0 && !s.syncing && <button onClick={() => syncQueue()} className="font-semibold underline">Enviar agora</button>}
+        {s.failed.length > 0 && <button onClick={() => setDetails(true)} className="font-semibold underline" data-testid="offline-failed">Ver detalhes</button>}
+      </div>
+      {details && (
+        <Modal open title="Alterações não enviadas" onClose={() => setDetails(false)}>
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-slate-600">Estas alterações foram feitas sem internet e o servidor recusou ao enviar (por exemplo, o registro mudou em outro aparelho ou faltou permissão). Confira e refaça se precisar.</p>
+            <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">
+              {s.failed.map((f, i) => <li key={i} className="px-3 py-2"><p className="font-medium">{f.label}</p><p className="text-xs text-slate-500">{new Date(f.at).toLocaleString('pt-BR')} · {f.error}</p></li>)}
+            </ul>
+            <Button variant="secondary" onClick={() => { clearFailed(); setDetails(false) }}><X size={16} /> Limpar a lista</Button>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
+type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+let deferred: BIPEvent | null = null
+const subs = new Set<() => void>()
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e as BIPEvent; subs.forEach((f) => f()) })
+  window.addEventListener('appinstalled', () => { deferred = null; subs.forEach((f) => f()) })
+}
+const standalone = () => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true)
+
+/** Botão "Instalar o app": instala o sistema como programa no computador ou no celular (abre em janela própria e funciona sem internet). */
+export function InstallApp({ className = '' }: { className?: string }) {
+  const [, tick] = useState(0)
+  const [help, setHelp] = useState(false)
+  useEffect(() => { const f = () => tick((x) => x + 1); subs.add(f); return () => { subs.delete(f) } }, [])
+  if (standalone()) return null
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
+  async function install() {
+    if (deferred) { await deferred.prompt(); await deferred.userChoice.catch(() => undefined); deferred = null; tick((x) => x + 1); return }
+    setHelp(true)
+  }
+  return (
+    <>
+      <button onClick={install} className={className} data-testid="install-app"><Download size={16} /> Instalar o app</button>
+      {help && (
+        <Modal open title="Instalar o Zeferius Hub" onClose={() => setHelp(false)}>
+          <div className="flex flex-col gap-3 text-sm text-slate-700" data-testid="install-help">
+            <p>Instalado, o sistema abre em janela própria, com ícone na área de trabalho ou na tela inicial, e continua funcionando sem internet: o que você fizer fica guardado e é enviado quando a conexão voltar.</p>
+            {ios ? (
+              <p className="flex gap-2"><Smartphone size={18} className="shrink-0 text-brand-600" /> <span>No <b>iPhone/iPad</b> (Safari): toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</span></p>
+            ) : (
+              <>
+                <p className="flex gap-2"><Monitor size={18} className="shrink-0 text-brand-600" /> <span>No <b>computador</b> (Chrome ou Edge): clique no ícone de instalar na barra de endereço (um monitor com seta) ou no menu <b>⋮ › Instalar Zeferius Hub</b>.</span></p>
+                <p className="flex gap-2"><Smartphone size={18} className="shrink-0 text-brand-600" /> <span>No <b>Android</b> (Chrome): menu <b>⋮ › Instalar app</b> ou <b>Adicionar à tela inicial</b>.</span></p>
+              </>
+            )}
+            <Button onClick={() => setHelp(false)}>Entendi</Button>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}

@@ -55,6 +55,7 @@ export default function Suggestions() {
   return (
     <>
       <PageHeader title="Sugestões de melhoria" subtitle="Conte o que ajudaria no seu dia a dia. A equipe lê todas e responde por aqui." />
+      {current?.tenant.plan === 'empresarial' && <div className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200" data-testid="fr-priority-note">⭐ <b>Plano Empresarial:</b> suas sugestões têm prioridade na fila da equipe.</div>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <Card className="flex flex-col gap-3 p-4 lg:self-start" data-testid="fr-form">
           <p className="flex items-center gap-2 font-semibold"><Lightbulb size={18} className="text-amber-500" /> Nova sugestão</p>

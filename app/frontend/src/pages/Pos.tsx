@@ -440,6 +440,12 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
     })
     setBusy(false)
     if (error) return setMsg({ kind: 'error', text: error.message })
+    if (!data) {
+      // sem internet: a venda ficou na fila deste aparelho e será registrada quando a conexão voltar
+      reset()
+      setMsg({ kind: 'success', text: 'Sem internet: venda guardada neste aparelho. Ela será registrada (estoque e financeiro) assim que a conexão voltar.' })
+      return
+    }
     const sale = data as Sale
     const full = { ...sale, items: cart.map((i) => ({ id: i.key, description: i.description, qty: i.qty, unit_price: i.unit_price, total: lineTotal(i), returned_qty: 0, product_id: i.product_id })) }
     setReceipt(full)

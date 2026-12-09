@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { getEnv } from './env'
+import { offlineFetch, setTokenProvider, startOffline } from './offline'
 
 // a configuração já foi lida em main.tsx (config.json, tela de configuração ou .env) antes deste módulo carregar
 const { supabaseUrl: url, supabaseKey: key } = getEnv()
@@ -7,7 +8,11 @@ if (!url || !key) throw new Error('Ambiente sem configuração do Supabase')
 
 export const supabase = createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  // sem internet: leituras vêm da cópia do aparelho e alterações entram na fila (lib/offline.ts)
+  global: { fetch: offlineFetch },
 })
+setTokenProvider(async () => (await supabase.auth.getSession()).data.session?.access_token ?? null)
+startOffline()
 
 export type Role = 'owner' | 'admin' | 'member'
 export type Plan = 'gratis' | 'inicial' | 'profissional' | 'negocios' | 'empresarial'

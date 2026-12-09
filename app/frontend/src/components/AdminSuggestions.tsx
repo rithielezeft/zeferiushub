@@ -5,11 +5,14 @@ import { fmtDateTime } from '../lib/format'
 import { FR_CATEGORY, FR_STATUS, FeedbackThread, moduleLabel, type FeatureRequest, type FrStatus } from './Feedback'
 import { Alert, Badge, Card, Empty, Spinner } from './ui'
 
+/** Plano Empresarial tem prioridade nos pedidos de sugestão */
+const isPriority = (r: FeatureRequest) => r.plan === 'empresarial'
+
 /** Admin da plataforma → Sugestões: pedidos de todas as empresas para ler, responder e mudar a situação. */
 export function AdminSuggestions() {
   const [list, setList] = useState<FeatureRequest[] | null>(null)
   const [err, setErr] = useState('')
-  const [status, setStatus] = useState<FrStatus | 'all' | 'unread' | 'open'>('open')
+  const [status, setStatus] = useState<FrStatus | 'all' | 'unread' | 'open' | 'priority'>('open')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<FeatureRequest | null>(null)
 
@@ -21,11 +24,12 @@ export function AdminSuggestions() {
   useEffect(() => { load() }, [load])
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: 0, unread: 0, open: 0 }
+    const c: Record<string, number> = { all: 0, unread: 0, open: 0, priority: 0 }
     for (const r of list ?? []) {
       c.all++; c[r.status] = (c[r.status] ?? 0) + 1
       if (r.admin_unread) c.unread++
       if (!['done', 'declined'].includes(r.status)) c.open++
+      if (isPriority(r) && !['done', 'declined'].includes(r.status)) c.priority++
     }
     return c
   }, [list])
@@ -33,12 +37,13 @@ export function AdminSuggestions() {
   const t = q.trim().toLowerCase()
   const shown = (list ?? []).filter((r) => {
     if (status === 'unread' && !r.admin_unread) return false
-    if (status === 'open' && ['done', 'declined'].includes(r.status)) return false
-    if (!['all', 'unread', 'open'].includes(status) && r.status !== status) return false
+    if ((status === 'open' || status === 'priority') && ['done', 'declined'].includes(r.status)) return false
+    if (status === 'priority' && !isPriority(r)) return false
+    if (!['all', 'unread', 'open', 'priority'].includes(status) && r.status !== status) return false
     return !t || [r.title, r.description, r.tenant, r.author, r.email, String(r.number)].some((x) => x?.toLowerCase().includes(t))
-  })
+  }).sort((a, b) => Number(isPriority(b)) - Number(isPriority(a))) // Empresarial primeiro (prioridade)
 
-  const chips: [typeof status, string][] = [['open', 'Em aberto'], ['unread', 'Sem resposta'], ...(Object.entries(FR_STATUS) as [FrStatus, { label: string }][]).map(([k, v]) => [k, v.label] as [FrStatus, string]), ['all', 'Todas']]
+  const chips: [typeof status, string][] = [['open', 'Em aberto'], ['priority', 'Prioridade (Empresarial)'], ['unread', 'Sem resposta'], ...(Object.entries(FR_STATUS) as [FrStatus, { label: string }][]).map(([k, v]) => [k, v.label] as [FrStatus, string]), ['all', 'Todas']]
 
   return (
     <div className="flex flex-col gap-3" data-testid="admin-suggestions">
@@ -73,7 +78,7 @@ export function AdminSuggestions() {
                   className={`flex w-full items-center gap-3 rounded-xl border bg-white p-3 text-left hover:border-brand-500 ${r.admin_unread ? 'border-brand-300 ring-1 ring-brand-200' : 'border-slate-200'}`}>
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><Cat.icon size={17} /></span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2"><span className="truncate font-medium">{r.title}</span>{r.admin_unread && <span className="shrink-0 rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">Sem resposta</span>}</span>
+                    <span className="flex items-center gap-2"><span className="truncate font-medium">{r.title}</span>{isPriority(r) && <span className="shrink-0 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white" data-testid="adm-fr-priority">Prioridade</span>}{r.admin_unread && <span className="shrink-0 rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">Sem resposta</span>}</span>
                     <span className="block truncate text-xs text-slate-500">nº {r.number} · {r.tenant} · {r.author}{moduleLabel(r.module) ? ` · ${moduleLabel(r.module)}` : ''} · {fmtDateTime(r.last_message_at)}{r.messages ? ` · ${r.messages} msg` : ''}</span>
                   </span>
                   <Badge tone={FR_STATUS[r.status].tone}>{FR_STATUS[r.status].label}</Badge>

@@ -64,7 +64,8 @@ function Protected({ children }: { children: ReactNode }) {
   if (!session) return <Navigate to="/login" replace />
   if (mfa.need) return <MfaChallenge onDone={mfa.recheck} onSignOut={signOut} />
   if (memberships.length === 0) return <Onboarding />
-  if (current && current.tenant.plan === 'gratis' && current.tenant.status === 'suspended' && !isPlatformAdmin)
+  // fim do período grátis (plano grátis ou teste do Profissional sem pagamento): escolher um plano
+  if (current && current.tenant.status === 'suspended' && (current.tenant.plan === 'gratis' || (!!current.tenant.trial_ends_at && !current.tenant.plan_paid_until)) && !isPlatformAdmin)
     return <Plans blocked />
   if (current && ['suspended', 'cancelled'].includes(current.tenant.status) && !isPlatformAdmin)
     return (

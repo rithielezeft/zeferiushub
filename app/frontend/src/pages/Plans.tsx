@@ -41,7 +41,7 @@ export function freeDeadlines(trialEndsAt: string | null) {
 }
 
 export default function Plans({ blocked = false }: { blocked?: boolean }) {
-  const { current, can, signOut, refresh } = useAuth()
+  const { current, can, signOut, refresh, trialUntil } = useAuth()
   const { plans } = usePlatformPlans()
   const [cycle, setCycle] = useState<'monthly' | 'yearly'>('monthly')
   const [checkout, setCheckout] = useState<Checkout | null>(null)
@@ -81,7 +81,8 @@ export default function Plans({ blocked = false }: { blocked?: boolean }) {
     await refresh()
   }
 
-  const isFreePlan = current?.tenant.plan === 'gratis'
+  // plano grátis ou teste grátis do Profissional (sem pagamento)
+  const isFreePlan = current?.tenant.plan === 'gratis' || (!!current?.tenant.trial_ends_at && !current?.tenant.plan_paid_until && current?.tenant.status !== 'active')
   const paidUntil = current?.tenant.plan_paid_until
   const ch = checkout?.charge
   const qr = ch?.pix_qr_base64 ? `data:image/png;base64,${ch.pix_qr_base64}` : ch?.pix_code ? qrDataUrl(ch.pix_code) : null
@@ -101,12 +102,12 @@ export default function Plans({ blocked = false }: { blocked?: boolean }) {
           )}
         </div>
       ) : (
-        <PageHeader title="Planos" subtitle={isFreePlan ? 'Você está no plano grátis, com acesso limitado' : `Seu plano atual: ${current ? PLAN_LABEL[current.tenant.plan] : ''}${paidUntil ? ` · pago até ${fmtDate(paidUntil)}` : ''}`} />
+        <PageHeader title="Planos" subtitle={trialUntil ? `Você está testando o plano ${PLAN_LABEL[current!.tenant.plan]} grátis até ${fmtDate(trialUntil)}` : current?.tenant.plan === 'gratis' ? 'Você está no plano grátis, com acesso limitado' : `Seu plano atual: ${current ? PLAN_LABEL[current.tenant.plan] : ''}${paidUntil ? ` · pago até ${fmtDate(paidUntil)}` : ''}`} />
       )}
 
       {!blocked && <PlanUsage />}
       {!blocked && isFreePlan && (
-        <div className="mb-5"><Alert kind="info">O acesso será bloqueado em {fmtDate(d.block)} e a conta excluída em {fmtDate(d.del)} se nenhum plano for contratado.</Alert></div>
+        <div className="mb-5" data-testid="trial-plan-note"><Alert kind="info">{trialUntil ? <>Seu teste grátis tem todos os recursos do plano {PLAN_LABEL[current!.tenant.plan]}. </> : null}O acesso será bloqueado em {fmtDate(d.block)} e a conta excluída em {fmtDate(d.del)} se nenhum plano for contratado.</Alert></div>
       )}
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {!isOwner && <div className="mb-5"><Alert kind="info">Só o dono ou um administrador da empresa pode contratar um plano.</Alert></div>}

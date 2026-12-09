@@ -244,7 +244,8 @@ export function AdminCompanies() {
 function CompanyCard({ t, patch, setNotice, onDue, onModules }: {
   t: TenantRow; patch: (id: string, v: Record<string, unknown>) => Promise<boolean>; setNotice: (s: string) => void; onDue: () => void; onModules: () => void
 }) {
-  const free = t.plan === 'gratis'
+  // grátis ou no teste grátis do Profissional (ainda sem pagamento)
+  const free = t.plan === 'gratis' || (t.status === 'trial' && !t.plan_paid_until)
   const d = freeDeadlines(t.trial_ends_at)
   const initials = t.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')
   const hue = [...t.name].reduce((h, c) => h + c.charCodeAt(0), 0) % 360

@@ -2,6 +2,7 @@ import { applyTheme, storedTheme } from '../lib/theme'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { composeSegment, segmentModules, segmentOf, type Segment } from '../lib/segments'
+import { clearOfflineData } from '../lib/offline'
 import { supabase, type ItemKey, type Level, type Membership, type Module, type PermKey, type Profile, type Role } from '../lib/supabase'
 
 const TENANT_KEY = 'gestao.tenant'
@@ -39,6 +40,8 @@ interface AuthState {
   perm: (key: ItemKey) => Level
   /** Empresa no plano grátis (admin da plataforma nunca é limitado). */
   isFree: boolean
+  /** teste grátis de um plano pago (status trial): até quando */
+  trialUntil: string | null
   /** Recursos que só existem em planos pagos (enviar orçamento, equipe…). */
   hasPaidPlan: boolean
   /** Ramo de atividade da empresa atual (adapta nomes e campos). */
@@ -185,6 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     access,
     perm,
     isFree,
+    trialUntil: current && current.tenant.status === 'trial' && current.tenant.plan !== 'gratis' && !current.tenant.plan_paid_until ? current.tenant.trial_ends_at : null,
     hasPaidPlan: !isFree && !blocked,
     segment,
     rules,
@@ -197,6 +201,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {
       store.del(TENANT_KEY)
       await supabase.auth.signOut()
+      clearOfflineData()
     },
   }
 

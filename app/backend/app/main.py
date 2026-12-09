@@ -184,7 +184,7 @@ async def admin_update_tenant(tenant_id: str, body: TenantAdminIn, _: CurrentUse
     paid_until = values.pop("paid_until", None)
     renew = values.pop("renew", None)
     no_expiry = values.pop("no_expiry", None)
-    current_rows = await sb.select("tenants", {"select": "plan,plan_paid_until,billing_cycle", "id": f"eq.{tenant_id}"})
+    current_rows = await sb.select("tenants", {"select": "plan,plan_paid_until,billing_cycle,status", "id": f"eq.{tenant_id}"})
     if not current_rows:
         raise HTTPException(404, "Empresa não encontrada")
     cur = current_rows[0]
@@ -214,10 +214,12 @@ async def admin_update_tenant(tenant_id: str, body: TenantAdminIn, _: CurrentUse
         values["plan_paid_until"] = add_period(base, renew).isoformat()
         values["billing_cycle"] = "yearly" if renew == "year" else "monthly"
         values.setdefault("status", "active")
-    elif "plan" in values and cur["plan"] == "gratis" and not cur.get("plan_paid_until"):
-        # saiu do grátis para um plano pago: começa um ciclo a partir de hoje
+    elif "plan" in values and (cur["plan"] == "gratis" or cur.get("status") == "trial") and not cur.get("plan_paid_until"):
+        # saiu do grátis (ou do teste grátis do Profissional) para um plano pago: começa um ciclo a partir de hoje
         cycle = values.get("billing_cycle", cur.get("billing_cycle") or "monthly")
         values["plan_paid_until"] = add_period(today, "year" if cycle == "yearly" else "month").isoformat()
+        if cur.get("status") == "trial":
+            values.setdefault("status", "active")
     if days:
         current = await sb.select("tenants", {"select": "trial_ends_at", "id": f"eq.{tenant_id}"})
         if not current:

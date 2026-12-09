@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { supabase, type Module } from '../lib/supabase'
 import { PLAN_LABEL, ROLE_LABEL } from '../lib/format'
 import { FreeBanner } from './Access'
+import { InstallApp, OfflineBar } from './OfflineBar'
 import { Assistant } from './Assistant'
 import { BrandLogo, BrandMark } from '../lib/brand'
 import { appName } from '../lib/env'
@@ -242,6 +243,7 @@ export default function Layout() {
           <Lightbulb size={16} /> Sugestões de melhoria
           {fr.my_unread > 0 && <span className="ml-auto rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" data-testid="nav-suggestions-badge">{fr.my_unread}</span>}
         </NavLink>
+        <InstallApp className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100" />
         <NavLink to="/ajuda" onClick={() => setDrawer(false)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">
           <CircleHelp size={16} /> Ajuda e suporte
         </NavLink>
@@ -287,6 +289,7 @@ export default function Layout() {
       )}
 
       <main className="pb-safe w-full min-w-0 lg:ml-64 lg:w-[calc(100%-16rem)]">
+        <OfflineBar />
         <FreeBanner />
         {rules.announcement && <Announcement a={rules.announcement} />}
         {wide ? <div className="p-0 sm:p-3 lg:p-4"><ErrorBoundary key={location.pathname}><Outlet /></ErrorBoundary></div> : (
