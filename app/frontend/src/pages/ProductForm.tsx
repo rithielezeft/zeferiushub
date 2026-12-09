@@ -238,9 +238,11 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
     if (vars.some((v, i) => v.pack !== want[i])) setVars((vs) => vs.map((v, i) => ({ ...v, pack: want[i] ?? v.pack })))
   }, [autoSplit, isPack, perBox, vars.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const codeMode = current?.tenant.code_mode ?? 'manual'
   async function newCode(): Promise<string | null> {
     if (!current) return null
-    const { data, error } = await supabase.rpc('next_barcode', { p_tenant: current.tenant.id })
+    // sequência curta (1, 2, 3… como nas etiquetas antigas) ou código grande que nunca se repete
+    const { data, error } = codeMode === 'seq' ? await supabase.rpc('next_short_code', { p_tenant: current.tenant.id }) : await supabase.rpc('next_barcode', { p_tenant: current.tenant.id })
     if (error) { setError(error.message); return null }
     return String(data)
   }
@@ -277,8 +279,11 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
     if (!current || readOnly) return
     if (!f.name.trim()) { setTab('dados'); return setError('Informe o nome do produto.') }
     setBusy(true); setError('')
+    // produto novo sem código: cria sozinho conforme a opção da empresa
+    let autoCode: string | null = null
+    if (!product && !f.barcode.trim() && codeMode !== 'manual') autoCode = await newCode()
     const p = {
-      name: f.name.trim(), barcode: f.barcode.trim() || null, sku: f.sku.trim() || null, category: f.category.trim() || null, brand: f.brand.trim() || null,
+      name: f.name.trim(), barcode: f.barcode.trim() || autoCode || null, sku: f.sku.trim() || null, category: f.category.trim() || null, brand: f.brand.trim() || null,
       unit: f.unit.trim() || 'un', cost: r2(boxCost), price: r2(boxPrice), min_stock: num(f.min_stock), image, attributes: attrs,
       pack_qty: isPack && !vars.length && num(f.pack) > 0 ? num(f.pack) : null,
       supplier_id: f.supplier || null, location: f.location.trim() || null, expires_at: f.expires || null, favorite: f.favorite, pricing: f.pricing,
@@ -456,6 +461,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                       <Button type="button" variant="secondary" onClick={() => setScan(true)} className="shrink-0 px-2.5" aria-label="Escanear código"><ScanLine size={16} /></Button>
                       <Button type="button" variant="secondary" onClick={async () => { const c = await newCode(); if (c) setF((x) => ({ ...x, barcode: c })) }} disabled={!!f.barcode.trim()} className="shrink-0 px-2.5 text-emerald-700" aria-label="Gerar código automático" title="Gerar código automático (sem repetir)" data-testid="product-gen-code"><Wand2 size={16} /></Button>
                     </div>
+                    <CodeModePicker />
                   </div>
                   <div>
                     <Label text="Código interno (SKU)" help="Seu código de referência, para achar rápido e na nota. Ex.: CAM-BAS-001. A varinha cria um a partir do nome, sem repetir." />
@@ -938,5 +944,30 @@ function SupplierQuick({ tenantId, onClose }: { tenantId: string; onClose: (s?: 
         <Button onClick={save} loading={busy} data-testid="sup-save">Cadastrar fornecedor</Button>
       </div>
     </Modal>
+  )
+}
+
+/** Como o código de barras dos produtos novos é criado (vale para a empresa toda). */
+function CodeModePicker() {
+  const { current, refresh } = useAuth()
+  const [busy, setBusy] = useState(false)
+  if (!current) return null
+  const mode = current.tenant.code_mode ?? 'manual'
+  const canChange = current.role === 'owner' || current.role === 'admin'
+  async function change(m: string) {
+    if (!current) return
+    setBusy(true)
+    await supabase.rpc('set_code_mode', { p_tenant: current.tenant.id, p_mode: m })
+    await refresh(); setBusy(false)
+  }
+  return (
+    <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
+      Produto novo sem código:
+      <select value={mode} disabled={!canChange || busy} onChange={(e) => change(e.target.value)} className="rounded border border-slate-200 bg-transparent px-1 py-0.5 text-[11px]" data-testid="product-code-mode" title={canChange ? '' : 'Só o dono ou um administrador muda'}>
+        <option value="manual">deixo em branco / digito</option>
+        <option value="ean">gerar código grande</option>
+        <option value="seq">continuar a sequência (1, 2, 3…)</option>
+      </select>
+    </label>
   )
 }

@@ -83,7 +83,7 @@ export interface ImportRow {
   description?: string; location?: string; expires?: string; supplier?: string; extras?: Record<string, string>
 }
 export interface Analysis {
-  rows: ImportRow[]; parents: number; variants: number; singles: number; continued: number; dupCodes: number; shortCodes: number; noCode: number; synthetic: number
+  rows: ImportRow[]; parents: number; variants: number; singles: number; continued: number; dupCodes: number; shortCodes: number; keptShort: number; noCode: number; synthetic: number
   extraCols: string[]; groups: { parent: ImportRow; kids: ImportRow[] }[]
 }
 
@@ -102,7 +102,8 @@ function toDate(v: string): string | undefined {
 }
 
 /** monta as linhas para o banco: grade, códigos repetidos, preços do pai e colunas extras */
-export function analyze(header: string[], data: Rows, map: Partial<Record<FieldKey, number>>, keepExtras: boolean, firstLine: number): Analysis {
+/** keepShort: códigos curtos (1, 2, 100…) são os das etiquetas já coladas nos produtos — viram o código de barras para bipar. */
+export function analyze(header: string[], data: Rows, map: Partial<Record<FieldKey, number>>, keepExtras: boolean, firstLine: number, keepShort = false): Analysis {
   const get = (r: string[], k: FieldKey) => { const i = map[k]; return i === undefined || i < 0 ? '' : (r[i] ?? '').trim() }
   const mappedCols = new Set(Object.values(map).filter((i): i is number => i !== undefined && i >= 0))
   // colunas extras úteis: com conteúdo e que não são só 0/1/-1 (marcações de outro sistema)
@@ -195,12 +196,20 @@ export function analyze(header: string[], data: Rows, map: Partial<Record<FieldK
   }
   // código curto (ex.: 001, a posição na grade de outro sistema) ou repetido no arquivo não vira código de barras:
   // fica guardado nas informações do produto ("Código no arquivo")
-  let dupCodes = 0, shortCodes = 0
+  let dupCodes = 0, shortCodes = 0, keptShort = 0
+  // sem coluna de código de barras: o "Código" curto do sistema antigo (1, 2, 100…) é o que está na etiqueta
+  if (map.barcode === undefined) for (const o of rows) {
+    const c = (o.sku ?? '').trim()
+    if (o.barcode || !c) continue
+    if (/^\d{8,14}$/.test(c)) o.barcode = c // EAN na coluna "Código"
+    else if (/^\d{1,7}$/.test(c)) { if (keepShort) o.barcode = c; else shortCodes++ }
+  }
   const seen = new Map<string, number>()
   for (const o of [...rows, ...extraParents]) if (o.barcode) seen.set(o.barcode, (seen.get(o.barcode) ?? 0) + 1)
   for (const o of rows) {
     if (!o.barcode) continue
     const short = o.barcode.replace(/\D/g, '').length < 6 && o.barcode.length < 6, dup = (seen.get(o.barcode) ?? 0) > 1
+    if (short && !dup && keepShort) { o.barcode = o.barcode.trim(); keptShort++; continue }
     if (short || dup) { o.extras = { ...(o.extras ?? {}), 'Código no arquivo': o.barcode }; delete o.barcode; if (dup) dupCodes++; else shortCodes++ }
   }
 
@@ -208,7 +217,7 @@ export function analyze(header: string[], data: Rows, map: Partial<Record<FieldK
   const groups = allParents.map(([p, par]) => ({ parent: par, kids: (kidsOf.get(p) ?? []).map((k) => rows[k]) }))
   return {
     rows: all, parents: allParents.length, variants: parentOf.size, singles: rows.filter((o, k) => !parentOf.has(k) && !parentIdx.has(k)).length,
-    continued, dupCodes, shortCodes, noCode: all.filter((o) => !o.barcode).length, synthetic, extraCols: extraIdx.map((i) => extraName(header[i])), groups,
+    continued, dupCodes, shortCodes, keptShort, noCode: all.filter((o) => !o.barcode).length, synthetic, extraCols: extraIdx.map((i) => extraName(header[i])), groups,
   }
 }
 

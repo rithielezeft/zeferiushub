@@ -21,6 +21,7 @@ export function ProductImportModal({ onClose }: { onClose: (changed?: boolean) =
   const [update, setUpdate] = useState(true)
   const [keepExtras, setKeepExtras] = useState(true)
   const [genCodes, setGenCodes] = useState(true)
+  const [keepShort, setKeepShort] = useState(true)
   const [showMap, setShowMap] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -28,7 +29,7 @@ export function ProductImportModal({ onClose }: { onClose: (changed?: boolean) =
   const [result, setResult] = useState<Result | null>(null)
   const header = rows?.[headerAt] ?? []
   const data = useMemo(() => rows?.slice(headerAt + 1) ?? [], [rows, headerAt])
-  const a = useMemo(() => (rows ? analyze(header, data, map, keepExtras, headerAt + 2) : null), [rows, header, data, map, keepExtras, headerAt])
+  const a = useMemo(() => (rows ? analyze(header, data, map, keepExtras, headerAt + 2, keepShort) : null), [rows, header, data, map, keepExtras, headerAt, keepShort])
 
   async function pick(file?: File | null) {
     if (!file) return
@@ -39,6 +40,10 @@ export function ProductImportModal({ onClose }: { onClose: (changed?: boolean) =
       const h = findHeader(r)
       const m = guessMapping(r[h], r.slice(h + 1))
       setRows(r); setHeaderAt(h); setFileName(file.name); setMap(m); setAuto(new Set(Object.keys(m) as FieldKey[]))
+      // códigos curtos com zero na frente (001, 002) costumam ser a posição na grade, não a etiqueta: começa desmarcado
+      const col = m.barcode ?? m.sku
+      const shorts = col === undefined ? [] : r.slice(h + 1).map((x) => (x[col] ?? '').trim()).filter((v) => /^\d{1,7}$/.test(v) && v.length < 6)
+      setKeepShort(!(shorts.length && shorts.filter((v) => v.startsWith('0')).length / shorts.length > 0.5))
       if (m.name === undefined) setShowMap(true)
     } catch (e) { setError((e as Error).message || 'Não foi possível ler a planilha.') }
   }
@@ -91,11 +96,17 @@ export function ProductImportModal({ onClose }: { onClose: (changed?: boolean) =
               <Stat label="Produtos simples" value={a.singles} />
               <Stat label="Sem código de barras" value={a.noCode} sub={genCodes ? 'vão ganhar um código' : undefined} />
             </div>
-            {(a.continued > 0 || a.dupCodes > 0 || a.shortCodes > 0 || a.synthetic > 0) && (
+            {(a.keptShort > 0 || a.shortCodes > 0) && (
+              <label className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-200" data-testid="pimport-short">
+                <input type="checkbox" checked={keepShort} onChange={(e) => setKeepShort(e.target.checked)} className="mt-0.5 h-4 w-4" data-testid="pimport-keep-short" />
+                <span><b>Usar os códigos curtos para bipar</b> ({keepShort ? a.keptShort : a.shortCodes} produto(s) com códigos como 1, 2, 100). Marque se esses números já estão nas etiquetas dos produtos: o leitor vai reconhecer. Os próximos produtos que você cadastrar seguem a opção de código escolhida no estoque.</span>
+              </label>
+            )}
+            {(a.continued > 0 || a.dupCodes > 0 || (a.shortCodes > 0 && !keepShort) || a.synthetic > 0) && (
               <ul className="flex flex-col gap-1 rounded-xl bg-sky-50 p-3 text-xs text-sky-900 ring-1 ring-sky-200" data-testid="pimport-fixes">
                 {a.continued > 0 && <li>• {a.continued} tamanho(s) sem produto pai logo depois de uma grade: entram nessa grade.</li>}
                 {a.synthetic > 0 && <li>• {a.synthetic} produto(s) pai criado(s) a partir do nome da grade.</li>}
-                {a.shortCodes > 0 && <li>• {a.shortCodes} código(s) curto(s) (ex.: 001) não são código de barras: ficam guardados como "Código no arquivo".</li>}
+                {a.shortCodes > 0 && !keepShort && <li>• {a.shortCodes} código(s) curto(s) (ex.: 001) não são código de barras: ficam guardados como "Código no arquivo".</li>}
                 {a.dupCodes > 0 && <li>• {a.dupCodes} código(s) repetido(s) no arquivo: ficam guardados como "Código no arquivo" para não misturar produtos.</li>}
               </ul>
             )}

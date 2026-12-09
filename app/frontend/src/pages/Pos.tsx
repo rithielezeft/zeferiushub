@@ -277,7 +277,11 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   const favs = useMemo(() => (products ?? []).filter((p) => p.active && p.favorite && (!parentIds.has(p.id) || boxOf.has(p.id))).slice(0, 12), [products, parentIds, boxOf])
   const findByCode = useCallback((code: string) => {
     const c = code.trim()
-    return products?.find((p) => p.active && (p.barcode === c || p.sku === c || productCode(p.number) === c.toUpperCase()))
+    const exact = products?.find((p) => p.active && (p.barcode === c || p.sku === c || productCode(p.number) === c.toUpperCase()))
+    if (exact || !/^\d{1,7}$/.test(c)) return exact
+    // código curto de etiqueta antiga: 41 e 041 são o mesmo produto
+    const n = c.replace(/^0+/, '') || '0'
+    return products?.find((p) => p.active && ((p.barcode && /^\d{1,7}$/.test(p.barcode) && (p.barcode.replace(/^0+/, '') || '0') === n) || (p.sku && /^\d{1,7}$/.test(p.sku) && (p.sku.replace(/^0+/, '') || '0') === n)))
   }, [products])
 
   const onScan = useCallback((code: string) => {

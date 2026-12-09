@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowDownCircle, ArrowUpCircle, Check, ChevronLeft, ChevronRight, Plus, QrCode, Trash2, Undo2 } from 'lucide-react'
+import { ArrowDownCircle, ArrowUpCircle, Check, ChevronLeft, ChevronRight, FileUp, Plus, QrCode, Trash2, Undo2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { useClientOptions } from '../lib/hooks'
 import { brl, cap, fmtDate, localDate, num } from '../lib/format'
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner } from '../components/ui'
 import { ChargeModal, useCanCharge } from '../components/Charges'
+import { CashImportModal } from '../components/CashImportModal'
 
 type Kind = 'receivable' | 'payable'
 interface Entry {
@@ -45,6 +46,7 @@ export default function Finance() {
   const [month, setMonth] = useState<Entry[] | null>(null)
   const [overdue, setOverdue] = useState<Entry[]>([])
   const [editing, setEditing] = useState<Entry | null | 'new'>(null)
+  const [importing, setImporting] = useState(false)
   const [error, setError] = useState('')
   const tenantId = current?.tenant.id
   const today = localDate()
@@ -94,7 +96,9 @@ export default function Finance() {
       <PageHeader
         title="Contas a pagar e receber"
         subtitle="Lançamentos do mês, vencidos e pagos"
-        action={access('finance') === 'edit' && <Button onClick={() => setEditing('new')} className="w-full sm:w-auto"><Plus size={18} /> Novo lançamento</Button>}
+        action={access('finance') === 'edit' && <div className="flex w-full gap-2 sm:w-auto">
+          <Button variant="secondary" onClick={() => setImporting(true)} className="flex-1 sm:flex-none" data-testid="finance-import-cash"><FileUp size={18} /> Importar caixa</Button>
+          <Button onClick={() => setEditing('new')} className="flex-1 sm:flex-none"><Plus size={18} /> Novo lançamento</Button></div>}
       />
       {error && <div className="mb-3"><Alert>{error}</Alert></div>}
 
@@ -169,6 +173,7 @@ export default function Finance() {
           clientPhone={clients.find((c) => c.id === charging.client_id)?.phone}
           onClose={(c) => { setCharging(null); if (c) load() }} />
       )}
+      {importing && <CashImportModal onClose={(c) => { setImporting(false); if (c) load() }} />}
       {editing && (
         <EntryEditor entry={editing === 'new' ? null : editing} defaultKind={kind} clients={clients} onClose={(c) => { setEditing(null); if (c) load() }} />
       )}

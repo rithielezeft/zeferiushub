@@ -44,6 +44,8 @@ export interface Tenant {
   page_settings?: Record<string, boolean>
   cash_settings?: Partial<import('./cash').CashSettings>
   pos_settings?: Partial<import('./pos').PosSettings>
+  /** código dos novos produtos: manual, ean (grande automático) ou seq (1, 2, 3…) */
+  code_mode?: 'manual' | 'ean' | 'seq'
 }
 
 export type Module = 'clients' | 'quotes' | 'orders' | 'contracts' | 'agenda' | 'finance' | 'stock' | 'sales' | 'chat'

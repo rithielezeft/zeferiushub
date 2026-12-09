@@ -118,6 +118,19 @@ export default function Labels() {
 
   // sem código de barras: a etiqueta sairia com o código interno (P00012); melhor gerar um EAN-13 de verdade
   const missing = (chosen.length ? chosen : pool).filter((p) => !p.barcode)
+  // importados antes: o código da etiqueta antiga ficou em "Código no arquivo"
+  const fileCoded = pool.filter((p) => (p.attributes as Record<string, unknown> | null)?.['Código no arquivo'])
+  const [fcBusy, setFcBusy] = useState(false)
+  async function useFileCodes() {
+    if (!current) return
+    setFcBusy(true); setErr('')
+    const { data, error } = await supabase.rpc('use_file_codes', { p_tenant: current.tenant.id, p_ids: null })
+    setFcBusy(false)
+    if (error) return setErr(error.message)
+    const r = data as { updated: number; kept: number }
+    setGenMsg(`${r.updated} produto(s) passaram a usar o código da etiqueta antiga.${r.kept ? ` ${r.kept} ficaram com o código atual porque o código antigo se repete em mais de um produto.` : ''}`)
+    reload()
+  }
   const [genBusy, setGenBusy] = useState(false)
   const [genMsg, setGenMsg] = useState('')
   async function genCodes() {
@@ -266,6 +279,13 @@ export default function Labels() {
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm" data-testid="labels-gap">
                 <span className="min-w-0 flex-1 text-sky-900">A última linha do rolo vai sair com <b>{tpl.cols - (total % tpl.cols)}</b> {tpl.cols - (total % tpl.cols) === 1 ? 'etiqueta em branco' : 'etiquetas em branco'} ({total} etiquetas em {tpl.cols} colunas).</span>
                 <Button variant="secondary" onClick={() => { const last = chosen[chosen.length - 1]; if (last) setQty((x) => ({ ...x, [last.id]: String(Math.floor(Number(x[last.id] || 0)) + tpl.cols - (total % tpl.cols)) })) }} data-testid="labels-fill-row">Completar com cópias</Button>
+              </div>
+            )}
+            {fileCoded.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5 text-sm" data-testid="labels-filecodes">
+                <Barcode size={17} className="text-violet-700" />
+                <span className="min-w-0 flex-1 text-violet-950"><b>{fileCoded.length}</b> produto(s) importados têm o código da etiqueta antiga guardado (ex.: {String((fileCoded[0].attributes as Record<string, unknown>)['Código no arquivo'])}). Use esses códigos para bipar as etiquetas que já estão nos produtos.</span>
+                <Button variant="secondary" onClick={useFileCodes} loading={fcBusy} data-testid="labels-use-filecodes">Usar códigos antigos</Button>
               </div>
             )}
             {(missing.length > 0 || genMsg) && (
