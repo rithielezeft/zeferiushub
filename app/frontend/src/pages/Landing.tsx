@@ -2,6 +2,7 @@
 // (scripts/prerender: o HTML desta página vai dentro do index.html). Por isso nada aqui pode
 // depender de window durante a renderização, e os links são <a href> comuns.
 import { useEffect, useState } from 'react'
+import logo from '../assets/brand/padrao.webp'
 import {
   BadgeCheck, BarChart3, Boxes, CalendarClock, CloudOff, CreditCard, FileSignature, FileText, Globe, KeyRound, MessageCircle,
   MonitorSmartphone, Printer, ScanBarcode, ShieldCheck, ShoppingCart, Truck, Users, Wallet, Wrench,
@@ -135,7 +136,7 @@ export default function Landing() {
       <header className="sticky top-0 z-30 border-b border-[#ebe8f5] bg-[#fff]/90 backdrop-blur">
         <nav className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:gap-6 sm:px-5" aria-label="Principal">
           <a href="/" className="flex items-center gap-2.5 font-semibold" aria-label={`${brand}, página inicial`}>
-            <img src="/logo.png" alt="" width={38} height={38} className="h-[38px] w-[38px]" />
+            <img src={logo} alt="" width={38} height={38} className="h-[38px] w-[38px]" />
             <span className="whitespace-nowrap text-lg tracking-tight">{brand}</span>
           </a>
           <div className="hidden flex-1 items-center gap-6 text-[15px] text-[#4a4566] md:flex">
@@ -334,7 +335,7 @@ export default function Landing() {
 
       <footer className="border-t border-[#ebe8f5] bg-[#fff]">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 text-sm text-[#5b5675] md:flex-row md:items-center md:justify-between">
-          <p className="flex items-center gap-2"><img src="/logo.png" alt="" width={22} height={22} className="h-[22px] w-[22px]" /> {brand}: sistema de gestão para empresas de serviços, lojas e delivery.</p>
+          <p className="flex items-center gap-2"><img src={logo} alt="" width={22} height={22} className="h-[22px] w-[22px]" /> {brand}: sistema de gestão para empresas de serviços, lojas e delivery.</p>
           <div className="flex gap-5">
             <a href="#planos" className="hover:text-[#120E24]">Planos</a>
             <a href={to("/login")} className="hover:text-[#120E24]">Entrar</a>
