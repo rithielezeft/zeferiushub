@@ -2,8 +2,8 @@
 // • Telas e arquivos do app: guardados neste aparelho.
 // • config.json: rede primeiro, cópia guardada quando sem internet (o app precisa dele para abrir).
 // • Dados do banco: quem cuida é o app (lib/offline.ts): cópia das leituras e fila de alterações.
-const CACHE = 'zh-shell-v3'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png']
+const CACHE = 'zh-shell-v4'
+const SHELL = ['/', '/index.html', '/manifest.json', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (e) => {
   // guarda cada arquivo separado: se um falhar, o service worker instala do mesmo jeito (antes um erro travava a instalação do app)

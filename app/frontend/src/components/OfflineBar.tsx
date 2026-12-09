@@ -136,7 +136,7 @@ function InstallCheck() {
       } catch (e) { sw.detail = (e as Error).message }
       list.push(sw)
       try {
-        const r = await fetch('/manifest.webmanifest', { cache: 'no-store' })
+        const r = await fetch('/manifest.json', { cache: 'no-store' })
         const ct = r.headers.get('content-type') || '?'
         let parsed = false; try { const j = await r.json(); parsed = !!j?.name } catch { /* inválido */ }
         list.push({ label: 'Manifesto do app', ok: r.ok && parsed, detail: r.ok ? (parsed ? `ok (${ct})` : `o servidor não devolveu o manifesto (${ct})`) : `erro ${r.status}` })

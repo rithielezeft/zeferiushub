@@ -85,7 +85,7 @@
   "related_applications": [
     {
       "platform": "webapp",
-      "url": "/manifest.webmanifest"
+      "url": "/manifest.json"
     }
   ],
   "prefer_related_applications": false
