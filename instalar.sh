@@ -260,6 +260,10 @@ else
   [[ -f dist/index.html ]] || { erro "A montagem do site não gerou dist/index.html."; exit 1; }
   rsync -a --delete --exclude 'config.json' dist/ "$PUBLIC/"
 fi
+# endereço do site nas páginas para o Google (link canônico, sitemap, imagem de compartilhamento)
+for f in index.html robots.txt sitemap.xml; do
+  [[ -f "$PUBLIC/$f" ]] && sed -i "s#__SITE_URL__#https://$DOMAIN#g" "$PUBLIC/$f"
+done
 cat > "$PUBLIC/config.json" <<JSON
 {
   "appName": "$APP_NAME",

@@ -6,7 +6,7 @@ const BUILD = '__BUILD__' // trocado no build pela versão
 const CACHE = `zh-shell-${BUILD}`
 // arquivos do app deste build (js, css, imagens): guardados na instalação para abrir sem internet
 const ASSETS = [/*__ASSETS__*/]
-const SHELL = ['/', '/index.html', '/config.json', '/manifest.json', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png']
+const SHELL = ['/', '/index.html', '/config.json', '/manifest.json', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/logo.png']
 
 self.addEventListener('install', (e) => {
   // guarda cada arquivo separado: se um falhar, o service worker instala do mesmo jeito (antes um erro travava a instalação do app)

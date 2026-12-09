@@ -2,11 +2,11 @@
 // • Telas e arquivos do app: guardados neste aparelho.
 // • config.json: rede primeiro, cópia guardada quando sem internet (o app precisa dele para abrir).
 // • Dados do banco: quem cuida é o app (lib/offline.ts): cópia das leituras e fila de alterações.
-const BUILD = "2af7711a51" // trocado no build pela versão
+const BUILD = "0bb7d12bc9" // trocado no build pela versão
 const CACHE = `zh-shell-${BUILD}`
 // arquivos do app deste build (js, css, imagens): guardados na instalação para abrir sem internet
-const ASSETS = ["/assets/ano_novo-XCUOOMLM.webp","/assets/app-3FB8C545.css","/assets/app-VXTHXSBC.js","/assets/carnaval-KCZPQRWN.webp","/assets/chunk-FXCHIKIR.js","/assets/chunk-GUIVUILO.js","/assets/chunk-IFRNOPPU.js","/assets/chunk-LPGKD2JV.js","/assets/chunk-Q4CGZQEG.js","/assets/chunk-QIG736JL.js","/assets/chunk-T3MVHQAO.js","/assets/criancas-W2QDHOK2.webp","/assets/natal-UB6IF6KF.webp","/assets/padrao-AVN45TXF.webp","/assets/pascoa-4SP5JFZF.webp"]
-const SHELL = ['/', '/index.html', '/config.json', '/manifest.json', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png']
+const ASSETS = ["/assets/ano_novo-XCUOOMLM.webp","/assets/app-D64E4F25.css","/assets/app-UJ3OT3VT.js","/assets/carnaval-KCZPQRWN.webp","/assets/chunk-73SC44GM.js","/assets/chunk-BGCUZU2G.js","/assets/chunk-IEBBGOER.js","/assets/chunk-IGBOSOOK.js","/assets/chunk-NEE46VFK.js","/assets/chunk-P7RYCUUM.js","/assets/chunk-R4MY7L2S.js","/assets/chunk-VY3IYABY.js","/assets/chunk-WEHPT6CF.js","/assets/criancas-W2QDHOK2.webp","/assets/natal-UB6IF6KF.webp","/assets/padrao-ZJLGNGII.webp","/assets/pascoa-4SP5JFZF.webp"]
+const SHELL = ['/', '/index.html', '/config.json', '/manifest.json', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/logo.png']
 
 self.addEventListener('install', (e) => {
   // guarda cada arquivo separado: se um falhar, o service worker instala do mesmo jeito (antes um erro travava a instalação do app)

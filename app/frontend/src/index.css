@@ -262,3 +262,8 @@ html.dark .sig-canvas { filter: invert(1); background: transparent; }
 
 /* formulários: fieldset não estica além da largura disponível (o padrão do navegador é min-content) */
 fieldset { min-width: 0; }
+
+/* página inicial: o cupom sai da impressora uma vez ao abrir */
+@keyframes zh-print { from { transform: translateY(-104%); } to { transform: translateY(0); } }
+.zh-receipt { animation: zh-print 1.6s cubic-bezier(.2, .7, .2, 1) .3s both; }
+@media (prefers-reduced-motion: reduce) { .zh-receipt { animation: none; } }

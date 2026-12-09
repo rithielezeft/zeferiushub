@@ -3,14 +3,40 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#120E24" />
+    <title>Zeferius Hub: sistema de gestão para lojas, oficinas, assistências e delivery | 15 dias grátis</title>
+    <meta name="description" content="Sistema de gestão online para pequenas empresas: ordens de serviço, frente de caixa (PDV), estoque com código de barras, cobranças por Pix, financeiro e WhatsApp. Funciona sem internet. Teste grátis por 15 dias, sem cartão." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="__SITE_URL__/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Zeferius Hub" />
+    <meta property="og:title" content="Zeferius Hub: o sistema do seu negócio, do balcão ao WhatsApp" />
+    <meta property="og:description" content="Ordens de serviço, frente de caixa, estoque, cobranças e financeiro num só lugar, ajustados ao seu ramo. 15 dias grátis, sem cartão." />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:image" content="__SITE_URL__/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Zeferius Hub, sistema de gestão para pequenas empresas" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Zeferius Hub: o sistema do seu negócio, do balcão ao WhatsApp" />
+    <meta name="twitter:description" content="Ordens de serviço, frente de caixa, estoque, cobranças e financeiro num só lugar. 15 dias grátis." />
+    <meta name="twitter:image" content="__SITE_URL__/og-image.png" />
     <link rel="manifest" href="/manifest.json" />
-    <title>Zeferius Hub</title>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Mono:wght@400;600&display=swap" media="print" onload="this.media='all'" />
+    <!--zh:jsonld-->
+    <script>
+      // logado ou em outra página: esconde a página inicial pré-renderizada até o app abrir
+      try { if (location.pathname !== '/' || Object.keys(localStorage).some(function (k) { return /^sb-.+-auth-token$/.test(k) })) document.documentElement.classList.add('zh-app') } catch (e) {}
+    </script>
+    <style>.zh-app #root > .zh-landing { display: none }</style>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased">
-    <div id="root"></div>
+    <div id="root"><!--zh:prerender--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

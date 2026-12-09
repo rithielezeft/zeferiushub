@@ -1,0 +1,14 @@
+# Só as páginas públicas aparecem no Google; o sistema (depois do login) não.
+User-agent: *
+Allow: /$
+Allow: /cadastro
+Allow: /login
+Disallow: /api/
+Disallow: /v1/
+Disallow: /portal/
+Disallow: /pagar/
+Disallow: /orcamento/
+Disallow: /definir-senha
+Disallow: /esqueci-senha
+
+Sitemap: __SITE_URL__/sitemap.xml

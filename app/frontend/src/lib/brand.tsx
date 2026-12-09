@@ -65,6 +65,14 @@ export function BrandLogo({ size = 40, season, className = '' }: { size?: number
       </span>
     )
   }
+  // logo padrão é sem fundo; os comemorativos foram feitos para fundo preto
+  if ((season ?? seasonFor()) === 'padrao') {
+    return (
+      <span className={`inline-flex shrink-0 items-center justify-center ${className.replace(/\bshadow-\S+/g, '')}`} style={{ width: size, height: size }}>
+        <img src={s.src} alt={brand.name} width={size} height={size} className="h-full w-full object-contain drop-shadow-sm" />
+      </span>
+    )
+  }
   return (
     <span className={`inline-flex shrink-0 overflow-hidden bg-black shadow-sm ring-1 ring-black/10 ${className}`} style={{ width: size, height: size, borderRadius: Math.round(size * 0.24) }}>
       <img src={s.src} alt={`${brand.name}${season && season !== 'padrao' ? ` — ${s.label}` : ''}`} width={size} height={size} className="h-full w-full object-cover" />

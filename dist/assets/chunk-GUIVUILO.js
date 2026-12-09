@@ -1,1 +1,0 @@
-import{e as a,f as b,g as c,h as d,i as e,j as f,k as g,l as h,m as i,n as j,o as k,p as l,q as m,r as n}from"/assets/chunk-LPGKD2JV.js";export{a as DEFAULT_NAME,f as apiBase,g as apiBaseForDocs,h as appName,m as applyPlatform,k as clearLocal,n as configJson,b as getEnv,c as isConfigured,l as loadEnv,d as onEnvChange,e as publicBase,i as readLocal,j as saveLocal};

@@ -31,7 +31,11 @@ const listeners = new Set<() => void>()
 export const getEnv = (): AppEnv => env
 export const isConfigured = () => !!(env.supabaseUrl && env.supabaseKey)
 export const onEnvChange = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb) } }
-const notify = () => { document.title = env.appName; listeners.forEach((cb) => cb()) }
+// título da aba: a página pode definir o próprio (ex.: "Criar conta grátis | Nome"); sem isso, só o nome do sistema
+let pageTitle: ((name: string) => string) | null = null
+const refreshTitle = () => { if (typeof document !== 'undefined') document.title = pageTitle ? pageTitle(env.appName) : env.appName }
+export function setPageTitle(fn: ((name: string) => string) | null) { pageTitle = fn; refreshTitle() }
+const notify = () => { refreshTitle(); listeners.forEach((cb) => cb()) }
 
 const origin = () => (typeof window !== 'undefined' && window.location.origin.startsWith('http') ? window.location.origin : '')
 /** Endereço do site para links enviados a clientes (orçamento, pagamento, portal). */
@@ -70,7 +74,7 @@ export async function loadEnv(): Promise<AppEnv> {
       if (r.ok && ct.includes('json')) apply(fromObj(await r.json()), 'config')
     } catch { /* sem config.json */ }
   }
-  document.title = env.appName
+  refreshTitle()
   return env
 }
 

@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, type ReactNode } from 'react'
 import { supabase } from './lib/supabase'
-import { applyPlatform } from './lib/env'
+import { applyPlatform, setPageTitle } from './lib/env'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
@@ -29,6 +29,7 @@ import Reports from './pages/Reports'
 import OrderTypes from './pages/OrderTypes'
 import Integrations from './pages/Integrations'
 import Backup from './pages/Backup'
+import Landing from './pages/Landing'
 import Receivables from './pages/Receivables'
 import Suggestions from './pages/Suggestions'
 import Labels from './pages/Labels'
@@ -61,8 +62,9 @@ function PublicOnly({ children }: { children: ReactNode }) {
 function Protected({ children }: { children: ReactNode }) {
   const { session, loading, memberships, current, isPlatformAdmin, signOut } = useAuth()
   const mfa = useNeedsMfa(session?.access_token)
-  if (loading) return <Spinner />
-  if (!session) return <Navigate to="/login" replace />
+  const { pathname } = useLocation()
+  if (loading) return pathname === '/' && !hasStoredSession() ? <Landing /> : <Spinner />
+  if (!session) return pathname === '/' ? <Landing /> : <Navigate to="/login" replace />
   if (mfa.need) return <MfaChallenge onDone={mfa.recheck} onSignOut={signOut} />
   if (memberships.length === 0) return <Onboarding />
   // fim do período grátis (plano grátis ou teste do Profissional sem pagamento): escolher um plano
@@ -80,6 +82,31 @@ function Protected({ children }: { children: ReactNode }) {
       </div>
     )
   return <>{children}</>
+}
+
+const hasStoredSession = () => { try { return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k)) } catch { return false } }
+
+const SEO: Record<string, { title: string; description?: string }> = {
+  '/': { title: 'Sistema de gestão para lojas, oficinas, assistências e delivery | 15 dias grátis' },
+  '/cadastro': { title: 'Criar conta grátis', description: 'Crie sua conta e use o plano Profissional completo por 15 dias, sem cartão de crédito.' },
+  '/login': { title: 'Entrar', description: 'Acesse o sistema de gestão da sua empresa.' },
+  '/esqueci-senha': { title: 'Esqueci minha senha' },
+}
+
+/** Título da aba e indexação: só as páginas públicas aparecem no Google. */
+function SeoSync() {
+  const { pathname } = useLocation()
+  const { session } = useAuth()
+  useEffect(() => {
+    const pub = SEO[pathname]
+    const isLanding = pathname === '/' && !session
+    setPageTitle(pub && (pathname !== '/' || isLanding) ? (name) => (pathname === '/' ? `${name}: ${pub.title}` : `${pub.title} | ${name}`) : null)
+    let robots = document.querySelector('meta[name="robots"]')
+    if (!robots) { robots = document.createElement('meta'); robots.setAttribute('name', 'robots'); document.head.appendChild(robots) }
+    robots.setAttribute('content', pub && (pathname !== '/' || isLanding) ? 'index, follow' : 'noindex, nofollow')
+    if (pub?.description) document.querySelector('meta[name="description"]')?.setAttribute('content', pub.description)
+  }, [pathname, session])
+  return null
 }
 
 function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
@@ -114,6 +141,7 @@ export function mount() {
     <BrowserRouter>
       <AuthProvider>
         <EnvironmentSync />
+        <SeoSync />
         <Routes>
           <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/cadastro" element={<PublicOnly><Signup /></PublicOnly>} />
