@@ -12,7 +12,7 @@ w.__zhInstall = null
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); w.__zhInstall = e as BIPEvent; window.dispatchEvent(new Event('zh-install-change')) })
 window.addEventListener('appinstalled', () => { w.__zhInstall = null; window.dispatchEvent(new Event('zh-install-change')) })
 if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext && window.top === window.self) {
-  navigator.serviceWorker.register('/sw.js').catch(() => undefined)
+  navigator.serviceWorker.register('/sw.js').catch((e: Error) => { (window as unknown as { __zhSwError?: string }).__zhSwError = e?.message || String(e) })
 }
 
 // Primeiro descobre em qual ambiente está (config.json, configuração deste navegador ou .env);

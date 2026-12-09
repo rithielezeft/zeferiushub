@@ -370,6 +370,7 @@ server {
 
     location = /config.json { add_header Cache-Control "no-store"; try_files \$uri =404; }
     location = /sw.js       { add_header Cache-Control "no-cache"; try_files \$uri =404; }
+    location = /manifest.webmanifest { types { } default_type application/manifest+json; add_header Cache-Control "no-cache"; try_files \$uri =404; }
     location /assets/       { expires 1y; add_header Cache-Control "public, immutable"; try_files \$uri =404; }
 
     location ~ ^/(api|v1)/ {
@@ -397,6 +398,7 @@ APACHE_BLOCK() { cat <<APC
     DocumentRoot $PUBLIC
     <Directory $PUBLIC>
         Options -Indexes +FollowSymLinks
+        AddType application/manifest+json .webmanifest
         AllowOverride None
         Require all granted
         RewriteEngine On

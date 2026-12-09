@@ -102,12 +102,70 @@ export function InstallApp({ className = '' }: { className?: string }) {
                 <p className="flex gap-2"><Smartphone size={18} className="shrink-0 text-brand-600" /> <span>No <b>Android</b> (Chrome): menu <b>⋮ › Instalar app</b> ou <b>Adicionar à tela inicial</b>.</span></p>
               </>
             )}
-            {!ios && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">Não aparece a opção? Atualize a página uma vez (F5) e tente de novo. Se o app já estiver instalado, abra pelo atalho na área de trabalho ou no menu Iniciar.</p>}
+            {!ios && <InstallCheck />}
             <Button onClick={() => setHelp(false)}>Entendi</Button>
           </div>
         </Modal>,
         document.body,
       )}
     </>
+  )
+}
+
+type Check = { label: string; ok: boolean | null; detail: string }
+
+/** Verifica, neste navegador, o que impede a instalação (mostra na janela de ajuda e dá para copiar e mandar ao suporte). */
+function InstallCheck() {
+  const [checks, setChecks] = useState<Check[] | null>(null)
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      const ua = navigator.userAgent
+      const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'outro'
+      const list: Check[] = []
+      list.push({ label: 'Navegador', ok: ['Chrome', 'Edge', 'Opera'].includes(browser), detail: ['Chrome', 'Edge', 'Opera'].includes(browser) ? browser : `${browser}: este navegador não instala sites como app. Use o Chrome ou o Edge.` })
+      list.push({ label: 'Conexão segura (https)', ok: window.isSecureContext, detail: window.isSecureContext ? 'ok' : 'abra pelo endereço com https://' })
+      const swErr = (window as unknown as { __zhSwError?: string }).__zhSwError
+      let sw: Check = { label: 'Funcionamento sem internet (service worker)', ok: false, detail: swErr ? `erro ao registrar: ${swErr}` : 'não registrado' }
+      try {
+        const reg = await navigator.serviceWorker?.getRegistration()
+        const st = reg?.active?.state || reg?.installing?.state || reg?.waiting?.state
+        if (reg?.active) sw = { ...sw, ok: true, detail: navigator.serviceWorker.controller ? 'ativo' : 'ativo (atualize a página uma vez)' }
+        else if (reg) sw = { ...sw, ok: null, detail: `instalando (${st ?? '…'}), aguarde alguns segundos e atualize a página` }
+      } catch (e) { sw.detail = (e as Error).message }
+      list.push(sw)
+      try {
+        const r = await fetch('/manifest.webmanifest', { cache: 'no-store' })
+        const ct = r.headers.get('content-type') || '?'
+        let parsed = false; try { const j = await r.json(); parsed = !!j?.name } catch { /* inválido */ }
+        list.push({ label: 'Manifesto do app', ok: r.ok && parsed, detail: r.ok ? (parsed ? `ok (${ct})` : `o servidor não devolveu o manifesto (${ct})`) : `erro ${r.status}` })
+      } catch (e) { list.push({ label: 'Manifesto do app', ok: false, detail: (e as Error).message }) }
+      try {
+        const r = await fetch('/icon-192.png', { cache: 'no-store' })
+        list.push({ label: 'Ícone do app', ok: r.ok && (r.headers.get('content-type') || '').includes('image'), detail: r.ok ? (r.headers.get('content-type') || '?') : `erro ${r.status}` })
+      } catch (e) { list.push({ label: 'Ícone do app', ok: false, detail: (e as Error).message }) }
+      try {
+        const apps = await (navigator as unknown as { getInstalledRelatedApps?: () => Promise<unknown[]> }).getInstalledRelatedApps?.()
+        if (apps && apps.length) list.push({ label: 'Já instalado', ok: true, detail: 'o app já está instalado neste computador: abra pelo atalho na área de trabalho, no menu Iniciar ou em chrome://apps' })
+      } catch { /* sem suporte */ }
+      list.push({ label: 'Liberação do navegador', ok: getDeferred() ? true : null, detail: getDeferred() ? 'liberada: clique em Instalar o app' : 'ainda não recebida' })
+      if (alive) setChecks(list)
+    })()
+    return () => { alive = false }
+  }, [])
+  if (!checks) return <p className="text-xs text-slate-500">Verificando este navegador…</p>
+  const text = checks.map((c) => `${c.ok === true ? '✔' : c.ok === false ? '✖' : '…'} ${c.label}: ${c.detail}`).join('\n')
+  return (
+    <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600" data-testid="install-check">
+      <p className="mb-1 font-medium text-slate-700">Verificação deste navegador</p>
+      <ul className="grid gap-0.5">
+        {checks.map((c) => <li key={c.label}><span className={c.ok === true ? 'text-emerald-600' : c.ok === false ? 'text-red-600' : 'text-amber-600'}>{c.ok === true ? '✔' : c.ok === false ? '✖' : '…'}</span> <b>{c.label}:</b> {c.detail}</li>)}
+      </ul>
+      <div className="mt-2 flex gap-3">
+        <button type="button" className="text-brand-600 hover:underline" onClick={() => location.reload()}>Atualizar a página</button>
+        <button type="button" className="text-brand-600 hover:underline" onClick={() => { navigator.clipboard?.writeText(text).then(() => setCopied(true)).catch(() => undefined) }}>{copied ? 'Copiado!' : 'Copiar verificação'}</button>
+      </div>
+    </div>
   )
 }
