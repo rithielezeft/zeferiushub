@@ -2,12 +2,15 @@
 // • Telas e arquivos do app: guardados neste aparelho.
 // • config.json: rede primeiro, cópia guardada quando sem internet (o app precisa dele para abrir).
 // • Dados do banco: quem cuida é o app (lib/offline.ts): cópia das leituras e fila de alterações.
-const CACHE = 'zh-shell-v4'
-const SHELL = ['/', '/index.html', '/manifest.json', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png']
+const BUILD = "2af7711a51" // trocado no build pela versão
+const CACHE = `zh-shell-${BUILD}`
+// arquivos do app deste build (js, css, imagens): guardados na instalação para abrir sem internet
+const ASSETS = ["/assets/ano_novo-XCUOOMLM.webp","/assets/app-3FB8C545.css","/assets/app-VXTHXSBC.js","/assets/carnaval-KCZPQRWN.webp","/assets/chunk-FXCHIKIR.js","/assets/chunk-GUIVUILO.js","/assets/chunk-IFRNOPPU.js","/assets/chunk-LPGKD2JV.js","/assets/chunk-Q4CGZQEG.js","/assets/chunk-QIG736JL.js","/assets/chunk-T3MVHQAO.js","/assets/criancas-W2QDHOK2.webp","/assets/natal-UB6IF6KF.webp","/assets/padrao-AVN45TXF.webp","/assets/pascoa-4SP5JFZF.webp"]
+const SHELL = ['/', '/index.html', '/config.json', '/manifest.json', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (e) => {
   // guarda cada arquivo separado: se um falhar, o service worker instala do mesmo jeito (antes um erro travava a instalação do app)
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => undefined)))).then(() => self.skipWaiting()))
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all([...SHELL, ...ASSETS].map((u) => c.add(u).catch(() => undefined)))).then(() => self.skipWaiting()))
 })
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('zh-shell-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
