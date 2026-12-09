@@ -7,7 +7,7 @@ import { AuthProvider, useAuth } from './auth/AuthProvider'
 import type { Role } from './lib/supabase'
 import Layout from './components/Layout'
 import { Empty, Spinner } from './components/ui'
-import { Login, Onboarding, SetPassword, Signup } from './pages/auth'
+import { ForgotPassword, Login, Onboarding, SetPassword, Signup } from './pages/auth'
 import Dashboard from './pages/Dashboard'
 import Clients from './pages/Clients'
 import Team from './pages/Team'
@@ -116,6 +116,7 @@ export function mount() {
         <Routes>
           <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/cadastro" element={<PublicOnly><Signup /></PublicOnly>} />
+          <Route path="/esqueci-senha" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
           <Route path="/definir-senha" element={<SetPassword />} />
           <Route path="/orcamento/:token" element={<PublicQuote />} />
           <Route path="/pagar/:token" element={<PublicCharge />} />

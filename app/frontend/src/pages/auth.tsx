@@ -1,5 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { BrandLogo, useBrand } from '../lib/brand'
 import { supabase } from '../lib/supabase'
 import { authError } from '../lib/format'
@@ -28,7 +28,6 @@ export function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [info, setInfo] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
 
@@ -42,21 +41,10 @@ export function Login() {
     navigate('/', { replace: true })
   }
 
-  async function forgot() {
-    setError('')
-    if (!email) return setError('Digite seu e-mail acima para receber o link.')
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/definir-senha`,
-    })
-    if (error) return setError(authError(error.message))
-    setInfo('Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.')
-  }
-
   return (
     <Shell title="Entrar" subtitle="Acesse a gestão do seu negócio">
       <form onSubmit={submit} className="flex flex-col gap-4">
         {error && <Alert>{error}</Alert>}
-        {info && <Alert kind="success">{info}</Alert>}
         <Field label="E-mail">
           <Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
@@ -64,7 +52,7 @@ export function Login() {
           <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Button type="submit" loading={loading}>Entrar</Button>
-        <button type="button" onClick={forgot} className="text-sm text-brand-600 hover:underline">Esqueci minha senha</button>
+        <Link to={`/esqueci-senha${email ? `?email=${encodeURIComponent(email)}` : ''}`} data-testid="forgot-link" className="text-center text-sm text-brand-600 hover:underline">Esqueci minha senha</Link>
       </form>
       <p className="mt-5 text-center text-sm text-slate-500">
         Ainda não tem conta? <Link to="/cadastro" className="font-medium text-brand-600 hover:underline">Criar conta grátis</Link>
@@ -128,40 +116,136 @@ export function Signup() {
   )
 }
 
+const COOLDOWN = 60
+
+/** Pede o link de redefinição por e-mail. */
+export function ForgotPassword() {
+  const [params] = useSearchParams()
+  const [email, setEmail] = useState(params.get('email') || '')
+  const [error, setError] = useState('')
+  const [sentTo, setSentTo] = useState('')
+  const [wait, setWait] = useState(0)
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = setTimeout(() => setWait((w) => w - 1), 1000)
+    return () => clearTimeout(t)
+  }, [wait])
+
+  async function send(e?: FormEvent) {
+    e?.preventDefault()
+    setError('')
+    const to = email.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return setError('Digite um e-mail válido.')
+    setLoading(true)
+    const { error } = await supabase.auth.resetPasswordForEmail(to, { redirectTo: `${window.location.origin}/definir-senha` })
+    setLoading(false)
+    if (error) {
+      const m = error.message.match(/after (\d+) seconds?/i)
+      if (m) setWait(Number(m[1]))
+      return setError(authError(error.message))
+    }
+    setSentTo(to)
+    setWait(COOLDOWN)
+  }
+
+  if (sentTo)
+    return (
+      <Shell title="Confira seu e-mail">
+        <div className="flex flex-col gap-4" data-testid="forgot-sent">
+          {error && <Alert>{error}</Alert>}
+          <p className="text-sm text-slate-600">
+            Se <b>{sentTo}</b> tiver conta, enviamos um link para criar uma nova senha. Ele vale por 1 hora e só pode ser usado uma vez.
+          </p>
+          <p className="text-xs text-slate-500">Não chegou? Olhe a caixa de spam ou promoções e confira se o e-mail está certo.</p>
+          <Button variant="secondary" data-testid="forgot-resend" disabled={wait > 0} loading={loading} onClick={() => send()}>
+            {wait > 0 ? `Reenviar em ${wait}s` : 'Reenviar link'}
+          </Button>
+          <button type="button" className="text-sm text-brand-600 hover:underline" onClick={() => { setSentTo(''); setError(''); setWait(0) }}>Usar outro e-mail</button>
+        </div>
+        <Link to="/login" className="mt-4 block text-center text-sm font-medium text-brand-600">Voltar para o login</Link>
+      </Shell>
+    )
+
+  return (
+    <Shell title="Esqueci minha senha" subtitle="Digite o e-mail da sua conta e enviaremos um link para criar uma nova senha">
+      <form onSubmit={send} className="flex flex-col gap-4">
+        {error && <Alert>{error}</Alert>}
+        <Field label="E-mail">
+          <Input type="email" autoComplete="email" autoFocus required data-testid="forgot-email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <Button type="submit" data-testid="forgot-send" loading={loading} disabled={wait > 0}>
+          {wait > 0 ? `Aguarde ${wait}s` : 'Enviar link'}
+        </Button>
+      </form>
+      <Link to="/login" className="mt-5 block text-center text-sm font-medium text-brand-600">Voltar para o login</Link>
+    </Shell>
+  )
+}
+
 /** Usada por convites de equipe e por "esqueci minha senha". */
 export function SetPassword() {
   const { session, loading: authLoading } = useAuth()
   const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [show, setShow] = useState(false)
   const [error, setError] = useState('')
+  const [linkError, setLinkError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [done, setDone] = useState(false)
   const navigate = useNavigate()
+
+  useEffect(() => {
+    const auth = supabase.auth as unknown as { getUrlError?: () => Promise<string | null> }
+    auth.getUrlError?.().then((m) => setLinkError(m ? authError(m) : null))
+  }, [])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    setError('')
     if (password.length < 8) return setError('Use uma senha com pelo menos 8 caracteres.')
+    if (password !== confirm) return setError('As duas senhas não são iguais.')
     setLoading(true)
     const { error } = await supabase.auth.updateUser({ password })
     setLoading(false)
     if (error) return setError(authError(error.message))
-    navigate('/', { replace: true })
+    setDone(true)
+    setTimeout(() => navigate('/', { replace: true }), 1200)
   }
 
   if (!authLoading && !session)
     return (
       <Shell title="Link inválido">
-        <p className="text-sm text-slate-600">Este link expirou ou já foi usado. Peça um novo convite ou use “Esqueci minha senha”.</p>
-        <Link to="/login" className="mt-4 block text-center text-sm font-medium text-brand-600">Ir para o login</Link>
+        <div className="flex flex-col gap-3" data-testid="setpw-invalid">
+          <p className="text-sm text-slate-600">{linkError || 'Este link expirou ou já foi usado.'} Peça um novo link para criar sua senha.</p>
+          <Link to="/esqueci-senha" className="block rounded-lg bg-brand-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-brand-700">Pedir novo link</Link>
+          <Link to="/login" className="block text-center text-sm font-medium text-brand-600">Ir para o login</Link>
+        </div>
+      </Shell>
+    )
+
+  if (done)
+    return (
+      <Shell title="Senha salva">
+        <p className="text-sm text-slate-600" data-testid="setpw-done">Pronto! Sua nova senha já vale. Entrando…</p>
       </Shell>
     )
 
   return (
-    <Shell title="Defina sua senha">
+    <Shell title="Crie sua nova senha" subtitle={session?.user?.email ? `Conta ${session.user.email}` : undefined}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         {error && <Alert>{error}</Alert>}
         <Field label="Nova senha">
-          <Input type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Input type={show ? 'text' : 'password'} autoComplete="new-password" required data-testid="setpw-pass" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
-        <Button type="submit" loading={loading}>Salvar e entrar</Button>
+        <Field label="Repita a nova senha">
+          <Input type={show ? 'text' : 'password'} autoComplete="new-password" required data-testid="setpw-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        </Field>
+        <label className="flex items-center gap-2 text-sm text-slate-600">
+          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Mostrar senha
+        </label>
+        <Button type="submit" data-testid="setpw-save" loading={loading}>Salvar e entrar</Button>
       </form>
     </Shell>
   )

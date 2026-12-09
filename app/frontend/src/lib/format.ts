@@ -120,6 +120,14 @@ export function authError(message: string): string {
   if (m.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar.'
   if (m.includes('already registered')) return 'Este e-mail já está cadastrado.'
   if (m.includes('password should be')) return 'A senha precisa ter pelo menos 6 caracteres.'
-  if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns minutos.'
+  if (m.includes('rate limit') || m.includes('over_email_send_rate')) return 'Limite de e-mails atingido. Aguarde alguns minutos e tente de novo.'
+  const wait = m.match(/after (\d+) seconds?/)
+  if (wait) return `Por segurança, aguarde ${wait[1]} segundos para pedir outro link.`
+  if (m.includes('not authorized') || m.includes('error sending') || m.includes('smtp')) return 'Não conseguimos enviar o e-mail agora. Avise o suporte da plataforma.'
+  if (m.includes('same_password') || m.includes('different from the old')) return 'A nova senha precisa ser diferente da anterior.'
+  if (m.includes('weak') || m.includes('at least')) return 'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.'
+  if (m.includes('expired') || m.includes('invalid') && m.includes('link') || m.includes('otp')) return 'Este link expirou ou já foi usado. Peça um novo.'
+  if (m.includes('sessão expirada') || m.includes('auth session missing')) return 'O link expirou. Peça um novo em “Esqueci minha senha”.'
+  if (m.includes('sem conexão') || m.includes('failed to fetch')) return 'Sem conexão com a internet. Tente de novo.'
   return message
 }
