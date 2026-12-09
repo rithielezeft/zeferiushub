@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { whatsapp } from '../lib/format'
 import { exportAllData, accountantCsv } from '../lib/export'
 import { saveFile } from '../lib/download'
+import { useAiEnabled } from '../lib/ai'
 import { Alert, Button, Card, Field, Input, PageHeader } from '../components/ui'
 
 const FAQ: { q: string; a: string; to?: string }[] = [
@@ -24,6 +25,7 @@ const FAQ: { q: string; a: string; to?: string }[] = [
 
 export default function Help() {
   const { current, can } = useAuth()
+  const aiOn = useAiEnabled()
   const [support, setSupport] = useState<{ whatsapp: string | null; email: string | null } | null>(null)
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState('')
@@ -67,7 +69,7 @@ export default function Help() {
                 <details className="p-4"><summary className="cursor-pointer font-medium">{f.q}</summary><p className="mt-2 text-sm text-slate-600">{f.a}</p>{f.to && <Link to={f.to} className="mt-2 inline-block text-sm text-brand-600">Ir para a tela →</Link>}</details>
               </Card>
             ))}
-            {faq.length === 0 && <p className="text-sm text-slate-500">Nada encontrado. Pergunte ao assistente (botão <Sparkles size={12} className="inline" /> no canto da tela) ou fale com o suporte.</p>}
+            {faq.length === 0 && <p className="text-sm text-slate-500">Nada encontrado. {aiOn ? <>Pergunte ao assistente (botão <Sparkles size={12} className="inline" /> no canto da tela) ou fale com o suporte.</> : 'Fale com o suporte.'}</p>}
           </div>
         </div>
         <div className="flex flex-col gap-4">
@@ -83,7 +85,7 @@ export default function Help() {
           {can('owner', 'admin') && (
             <Card className="p-4">
               <div className="mb-2 flex items-center gap-2 font-semibold"><Download size={18} className="text-brand-600" /> Seus dados</div>
-              <p className="mb-3 text-sm text-slate-500">Os dados são seus. Baixe tudo quando quiser, em planilhas que abrem no Excel.</p>
+              <p className="mb-3 text-sm text-slate-500">Os dados são seus. Baixe tudo quando quiser, em planilhas que abrem no Excel. Para restaurar um backup, use <Link to="/empresa/backup" className="text-brand-600 hover:underline">Empresa → Backup</Link>.</p>
               <Button variant="secondary" className="w-full" onClick={backup} loading={busy === 'backup'} data-testid="export-all"><Download size={16} /> Backup completo (.zip)</Button>
               <div className="mt-4 border-t border-slate-100 pt-3">
                 <div className="mb-2 flex items-center gap-2 text-sm font-medium"><FileSpreadsheet size={16} /> Para o contador</div>

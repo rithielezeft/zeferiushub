@@ -1,6 +1,7 @@
 import { IllustratedTile, TILE_COLORS } from '../components/IllustratedTile'
 import {
   Bike, ChefHat, Leaf, ShoppingBasket, ArrowDownCircle, ArrowUpCircle, BarChart3, Building2, Package, Store, TrendingUp, ShoppingCart, Ticket, Settings2, PackagePlus, Tag, Truck, Upload, AlertTriangle, LayoutGrid, Code2, History, LifeBuoy, MapPinned, Plug, Target, ClipboardList, FileSignature, FileText, ListChecks, Lock, PieChart, Sparkles, UserCog, UserPlus, Users, Wallet, Repeat,
+  DatabaseBackup,
 } from 'lucide-react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth, type Access } from '../auth/AuthProvider'
@@ -69,7 +70,8 @@ export function CompanyHub() {
         { to: '/empresa/equipe', label: 'Equipe', desc: 'Pessoas, técnicos, setores e equipes', icon: UserCog, access: admin ? (isFree ? 'locked' : 'edit') : 'none' },
         { to: '/empresa/planos-clientes', label: 'Planos para clientes', desc: 'Planos que você vende, com mensalidade automática', icon: Repeat, access: access('contracts') },
         { to: '/empresa/recebimentos', label: 'Recebimentos', desc: 'Cobranças e formas de receber: Pix, Mercado Pago, InfinitePay, Asaas', icon: Wallet, access: access('finance') },
-        { to: '/empresa/integracoes', label: 'Integrações', desc: 'WhatsApp da sua conta Meta e nota fiscal (Notaas)', icon: Plug, access: admin ? 'edit' : 'none' },
+        { to: '/empresa/integracoes', label: 'Integrações', desc: 'WhatsApp oficial (Negócios e Empresarial) e nota fiscal (Notaas)', icon: Plug, access: admin ? 'edit' : 'none' },
+        { to: '/empresa/backup', label: 'Backup', desc: 'Baixe todos os dados da empresa ou restaure um backup', icon: DatabaseBackup, access: admin ? 'edit' : 'none' },
         { to: '/empresa/api', label: 'API e conexões', desc: 'Chaves de API, conexões com outros sistemas e webhooks', icon: Code2, access: admin ? 'edit' : 'none' },
         { to: '/empresa/auditoria', label: 'Auditoria', desc: 'Quem criou, alterou ou excluiu cada registro', icon: History, access: admin ? 'edit' : 'none' },
         { to: '/empresa/tipos', label: 'Tipos de atendimento', desc: 'Defina os tipos de atendimento e de serviço', icon: ListChecks, access: perm('order_types') === 'edit' ? 'edit' : 'none' },

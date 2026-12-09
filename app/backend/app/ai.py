@@ -42,6 +42,12 @@ class AskIn(BaseModel):
     context: str = Field(default="", max_length=8000)
 
 
+@router.get("/status")
+async def status(user: CurrentUser = Depends(get_current_user)):
+    """O assistente só aparece quando a chave da IA está cadastrada."""
+    return {"enabled": bool(await runtime.secret("anthropic_api_key"))}
+
+
 @router.post("")
 async def ask(body: AskIn, user: CurrentUser = Depends(get_current_user)):
     key = await runtime.secret("anthropic_api_key")

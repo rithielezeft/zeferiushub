@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { apiBaseForDocs } from '../lib/env'
-import { CheckCircle2, Copy, ExternalLink, KeyRound, MessageCircle, Send } from 'lucide-react'
+import { CheckCircle2, Copy, ExternalLink, KeyRound, Lock, MessageCircle, Send } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { fmtDateTime } from '../lib/format'
@@ -23,8 +24,12 @@ const STATUS: Record<string, { label: string; tone: 'slate' | 'green' | 'amber' 
   delivered: { label: 'Entregue', tone: 'green' }, read: { label: 'Lida', tone: 'green' }, failed: { label: 'Falhou', tone: 'red' }, skipped: { label: 'Ignorada', tone: 'amber' },
 }
 
+/** WhatsApp oficial: só nos planos Negócios e Empresarial. */
+export const waPlanAllowed = (plan?: string | null) => plan === 'negocios' || plan === 'empresarial'
+
 export function WhatsAppIntegration() {
-  const { current, hasPaidPlan } = useAuth()
+  const { current } = useAuth()
+  const waAllowed = waPlanAllowed(current?.tenant.plan)
   const [integ, setInteg] = useState<(Integration & { has_app_secret?: boolean }) | null | undefined>(undefined)
   const [f, setF] = useState({ token: '', phone_number_id: '', waba_id: '', display_phone: '', language: 'pt_BR', app_secret: '', enabled: true })
   const [tpl, setTpl] = useState<Record<string, string>>({})
@@ -97,7 +102,19 @@ export function WhatsAppIntegration() {
         {integ?.has_key ? <Badge tone={integ.enabled ? 'green' : 'slate'}>{integ.enabled ? 'Conectado' : 'Desativado'}</Badge> : <Badge>Não conectado</Badge>}
       </div>
 
-      {!hasPaidPlan && <div className="mb-4"><Alert kind="info">O envio automático pelo WhatsApp faz parte dos planos pagos.</Alert></div>}
+      {!waAllowed ? (
+        <div className="rounded-xl bg-gradient-to-br from-green-50 to-emerald-50 p-5 ring-1 ring-green-100" data-testid="wa-locked">
+          <div className="flex items-start gap-3">
+            <Lock size={20} className="mt-0.5 shrink-0 text-green-700" />
+            <div>
+              <p className="font-semibold text-slate-800">Disponível nos planos Negócios e Empresarial</p>
+              <p className="mt-1 text-sm text-slate-600">Conecte o número oficial da sua empresa e envie avisos automáticos de serviço concluído, cobranças com link de pagamento, lembretes de horário e comprovantes de venda. Converse com os clientes pelo Atendimento.</p>
+              <Link to="/empresa/planos" className="mt-3 inline-flex items-center gap-1 rounded-lg bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800" data-testid="wa-upgrade">Ver planos</Link>
+              {integ?.has_key && <button onClick={disconnect} className="ml-3 text-sm text-red-600 hover:underline">Desconectar o WhatsApp salvo</button>}
+            </div>
+          </div>
+        </div>
+      ) : (<>
 
       <ol className="mb-5 grid gap-2 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
         <li><b>1.</b> Em <a href="https://developers.facebook.com/apps" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand-600 hover:underline">developers.facebook.com <ExternalLink size={12} /></a>, crie um app do tipo Empresa e adicione o produto <b>WhatsApp</b>.</li>
@@ -192,6 +209,7 @@ export function WhatsAppIntegration() {
           </div>
         )}
       </div>
+      </>)}
     </Card>
   )
 }

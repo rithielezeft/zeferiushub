@@ -1,3 +1,4 @@
+import { waPlanAllowed } from './WhatsAppIntegration'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Circle, X } from 'lucide-react'
@@ -34,7 +35,7 @@ export function OnboardingChecklist() {
         : { key: 'first', label: `Abra a primeira ${segment.orderLabel.toLowerCase()}`, to: '/clientes/ordens?novo=1', done: first },
       { key: 'pay', label: 'Escolha como receber (Pix, cartão, boleto)', to: '/empresa/recebimentos', done: pay },
       { key: 'team', label: 'Convide sua equipe', to: '/empresa/equipe', done: team },
-      { key: 'wa', label: 'Conecte o WhatsApp da empresa', to: '/empresa/integracoes', done: wa },
+      ...(waPlanAllowed(current.tenant.plan) ? [{ key: 'wa', label: 'Conecte o WhatsApp da empresa', to: '/empresa/integracoes', done: wa }] : []),
     ]))
   }, [current, admin, hidden, segment])
 

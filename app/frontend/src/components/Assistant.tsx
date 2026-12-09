@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Copy, Send, Sparkles, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
-import { askAI } from '../lib/ai'
+import { askAI, useAiEnabled } from '../lib/ai'
 import { brl } from '../lib/format'
 
 interface Msg { role: 'user' | 'ai'; text: string }
@@ -16,6 +16,7 @@ const SUGGESTIONS = [
 /** Botão flutuante do assistente de IA, disponível em todas as telas. */
 export function Assistant() {
   const { current, segment } = useAuth()
+  const enabled = useAiEnabled()
   const [open, setOpen] = useState(false)
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [q, setQ] = useState('')
@@ -50,6 +51,8 @@ export function Assistant() {
     }
     setBusy(false)
   }
+
+  if (!enabled) return null
 
   return (
     <>

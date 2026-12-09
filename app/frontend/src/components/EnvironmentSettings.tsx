@@ -1,3 +1,4 @@
+import { refreshAiStatus } from '../lib/ai'
 import { useCallback, useEffect, useState } from 'react'
 import { Globe, ImagePlus, KeyRound, Server, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -61,6 +62,11 @@ export function EnvironmentSettings() {
     if (error) return setMsg({ kind: 'error', text: error.message })
     setSecrets((data as SecretRow[]) ?? []); setVals({ ...vals, [name]: '' })
     setMsg({ kind: 'success', text: clear ? 'Chave removida.' : 'Chave salva. Ela fica só no servidor e não aparece de novo aqui.' })
+    if (name === 'anthropic_api_key') {
+      // o servidor guarda as chaves em cache por até 1 minuto
+      setMsg({ kind: 'success', text: clear ? 'Chave da IA removida. O assistente some para as empresas em até 1 minuto.' : 'Chave da IA salva. O assistente aparece para as empresas em até 1 minuto.' })
+      refreshAiStatus(); setTimeout(refreshAiStatus, 65_000)
+    }
   }
 
   if (!env) return null
