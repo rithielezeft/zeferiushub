@@ -1,4 +1,4 @@
-// Exportação do SMB Store (ZIP com vários CSV separados por ";"): lê cada arquivo e monta o que vai para o Zeferius.
+// Exportação de outro sistema (ZIP com vários CSV separados por ";"): lê cada arquivo e monta o que vai para o Zeferius.
 // Produtos vão pelo importador de produtos; o resto pela função import_smb (fornecedores, clientes, caixas, vendas, contas).
 import JSZip from 'jszip'
 import { parseCsv } from './sheet'

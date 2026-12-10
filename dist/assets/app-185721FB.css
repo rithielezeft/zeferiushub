@@ -1670,6 +1670,9 @@
   .bg-amber-500 {
     background-color: var(--color-amber-500);
   }
+  .bg-amber-600 {
+    background-color: var(--color-amber-600);
+  }
   .bg-amber-900 {
     background-color: var(--color-amber-900);
   }
@@ -3124,6 +3127,9 @@
     }
     .hover\:bg-amber-600:hover {
       background-color: var(--color-amber-600);
+    }
+    .hover\:bg-amber-700:hover {
+      background-color: var(--color-amber-700);
     }
     .hover\:bg-brand-50:hover {
       background-color: var(--color-brand-50);

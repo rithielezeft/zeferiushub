@@ -17,6 +17,9 @@ const load = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* sem armazenamento */ } }
 
 /** Estoque → Etiquetas: escolha o modelo (rolo térmico, Pimaco, folha comum ou medida própria), os produtos e imprima. */
+// informações internas (importação, códigos antigos) não vão para a etiqueta
+const INTERNAL_ATTRS = /^(c[óo]digo (no arquivo|antigo|gerado antes)|id no sistema anterior|unidade tribut[áa]vel)/i
+
 export default function Labels() {
   const { current } = useAuth()
   const { list, reload } = useProducts()
@@ -98,7 +101,7 @@ export default function Labels() {
   const toItem = (p: Product): LabelItem => isBox(p) && !p.parent_id ? ({
     name: `${p.name} · caixa fechada`, price: boxPrice(p), code: codeOf(p), brand: p.brand, attrs: `Caixa com ${boxPieces(p).toLocaleString('pt-BR')} peças`, variant: null, base: p.name, ref: p.sku || String(p.number),
   }) : ({
-    name: p.name, price: Number(p.price), code: codeOf(p), brand: p.brand, attrs: Object.values(p.attributes ?? {}).filter(Boolean).slice(0, 2).join(' · '),
+    name: p.name, price: Number(p.price), code: codeOf(p), brand: p.brand, attrs: Object.entries(p.attributes ?? {}).filter(([k, v]) => v && !INTERNAL_ATTRS.test(k)).map(([, v]) => v).slice(0, 2).join(' · '),
     variant: p.variant_label ?? null, base: p.variant_label && p.name.endsWith(` - ${p.variant_label}`) ? p.name.slice(0, -(p.variant_label.length + 3)) : p.name,
     ref: p.sku || String(p.number),
   })

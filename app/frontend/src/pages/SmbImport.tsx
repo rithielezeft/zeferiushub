@@ -12,7 +12,7 @@ const ORDER: Part[] = ['suppliers', 'clients', 'products', 'sessions', 'sales', 
 type Res = { inserted: number; skipped: number; errors: number; messages: string[] }
 const nf = (n: number) => n.toLocaleString('pt-BR')
 
-/** Empresa → Trazer dados de outro sistema: a exportação do SMB Store (ZIP) inteira de uma vez. */
+/** Empresa → Trazer dados de outro sistema: a exportação (ZIP) inteira de uma vez. */
 export default function SmbImport() {
   const { current } = useAuth()
   const input = useRef<HTMLInputElement>(null)
@@ -108,14 +108,14 @@ export default function SmbImport() {
 
   return (
     <>
-      <PageHeader title="Trazer dados de outro sistema" subtitle="Envie a exportação do SMB Store (o arquivo ZIP) e traga produtos, vendas, caixas, contas, clientes e fornecedores" />
+      <PageHeader title="Trazer dados de outro sistema" subtitle="Envie a exportação do seu sistema anterior (o arquivo ZIP) e traga produtos, vendas, caixas, contas, clientes e fornecedores" />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {undone && <div className="mb-4"><Alert kind="info">{undone}</Alert></div>}
 
       {!plan ? (
         <Card className="p-5">
           <ol className="mb-4 grid gap-1.5 text-sm text-slate-600">
-            <li>1. No SMB Store, abra <b>Exportação de dados</b>, ligue todas as opções e clique em <b>Baixar</b>.</li>
+            <li>1. No seu sistema anterior, abra a <b>exportação de dados</b>, ligue todas as opções e baixe o arquivo.</li>
             <li>2. Envie aqui o arquivo ZIP baixado (ou os arquivos .csv de dentro dele, todos juntos).</li>
           </ol>
           <input ref={input} type="file" multiple accept=".zip,.csv,application/zip,text/csv" className="hidden" onChange={(e) => pick(e.target.files)} data-testid="smb-file" />

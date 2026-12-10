@@ -71,7 +71,7 @@ export function CompanyHub() {
         { to: '/empresa/planos-clientes', label: 'Planos para clientes', desc: 'Planos que você vende, com mensalidade automática', icon: Repeat, access: access('contracts') },
         { to: '/empresa/recebimentos', label: 'Recebimentos', desc: 'Cobranças e formas de receber: Pix, Mercado Pago, InfinitePay, Asaas', icon: Wallet, access: access('finance') },
         { to: '/empresa/integracoes', label: 'Integrações', desc: 'WhatsApp oficial (Negócios e Empresarial) e nota fiscal (Notaas)', icon: Plug, access: admin ? 'edit' : 'none' },
-        { to: '/empresa/importar', label: 'Trazer dados de outro sistema', desc: 'Produtos, vendas, caixas e contas do SMB Store', icon: FileArchive, access: admin ? 'edit' : 'none' },
+        { to: '/empresa/importar', label: 'Trazer dados de outro sistema', desc: 'Produtos, vendas, caixas e contas do seu sistema anterior', icon: FileArchive, access: admin ? 'edit' : 'none' },
         { to: '/empresa/backup', label: 'Backup', desc: 'Baixe todos os dados da empresa ou restaure um backup', icon: DatabaseBackup, access: admin ? 'edit' : 'none' },
         { to: '/empresa/api', label: 'API e conexões', desc: 'Chaves de API, conexões com outros sistemas e webhooks', icon: Code2, access: admin ? 'edit' : 'none' },
         { to: '/empresa/auditoria', label: 'Auditoria', desc: 'Quem criou, alterou ou excluiu cada registro', icon: History, access: admin ? 'edit' : 'none' },

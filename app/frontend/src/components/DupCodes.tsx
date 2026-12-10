@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { Alert, Button, Modal } from './ui'
 const qtyFmt = (n: number) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 
-type Row = { id: string; name: string; barcode: string | null; attributes: Record<string, unknown> | null; stock_qty: number; active: boolean }
+type Row = { id: string; name: string; barcode: string | null; attributes: Record<string, unknown> | null; stock_qty: number; active: boolean; label_printed_at: string | null }
 type Group = { code: string; items: (Row & { holds: boolean })[] }
 
 const keyOf = (c: string) => (/^\d{1,7}$/.test(c) ? c.replace(/^0+/, '') || '0' : c)
@@ -35,18 +35,20 @@ export function DupCodesAlert({ onFixed, refresh }: { onFixed?: () => void; refr
   const [rows, setRows] = useState<Row[] | null>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
-  const [fixed, setFixed] = useState<{ name: string; code: string }[]>([])
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     if (!current) return
-    const { data } = await supabase.from('products').select('id,name,barcode,attributes,stock_qty,active').eq('tenant_id', current.tenant.id).limit(10000)
+    const { data } = await supabase.from('products').select('id,name,barcode,attributes,stock_qty,active,label_printed_at').eq('tenant_id', current.tenant.id).limit(10000)
     setRows((data as Row[]) ?? [])
   }, [current])
   useEffect(() => { void load() }, [load, refresh])
 
   const groups = useMemo(() => dupGroups(rows ?? []), [rows])
-  if (!groups.length && !fixed.length) return null
+  // trocaram de código e ainda não imprimiram a etiqueta nova (fica salvo: não se perde ao sair da tela)
+  const pending = useMemo(() => (rows ?? []).filter((r) => r.active && r.attributes?.['Código antigo (repetido)'] && !r.label_printed_at), [rows])
+  const printLink = `/estoque/etiquetas?produto=${pending.map((r) => r.id).join(',')}`
+  if (!groups.length && !pending.length) return null
   const nProducts = groups.reduce((t, g) => t + g.items.length, 0)
 
   async function fix(r: Row) {
@@ -55,7 +57,7 @@ export function DupCodesAlert({ onFixed, refresh }: { onFixed?: () => void; refr
     const { data, error: e } = await supabase.rpc('fix_dup_code', { p_tenant: current.tenant.id, p_id: r.id })
     setBusy(null)
     if (e) return setError(e.message)
-    setFixed((f) => [...f, { name: r.name, code: String(data) }])
+    void data
     await load(); onFixed?.()
   }
 
@@ -71,19 +73,12 @@ export function DupCodesAlert({ onFixed, refresh }: { onFixed?: () => void; refr
           <Button type="button" onClick={() => setOpen(true)} className="!bg-red-600 hover:!bg-red-700" data-testid="dup-open">Ver e arrumar</Button>
         </div>
       )}
-      {!groups.length && fixed.length > 0 && (
-        <div className="mb-4"><Alert kind="success">Nenhum código repetido. {fixed.length} produto(s) ganharam código novo: <Link to="/estoque/etiquetas" className="font-semibold underline">imprima as etiquetas novas</Link> (estão em "Sem etiqueta").</Alert></div>
-      )}
+      {pending.length > 0 && <PendingLabels pending={pending} link={printLink} />}
       <Modal open={open} title={`Códigos repetidos (${groups.length})`} onClose={() => setOpen(false)} wide>
         <div className="flex flex-col gap-3" data-testid="dup-modal">
           <p className="text-sm text-slate-600">Cada código abaixo está em mais de um produto. Escolha o produto que vai <b>trocar de código</b> e toque em <b>Código novo</b>: ele ganha um código que não se repete e entra na lista "Sem etiqueta" para imprimir.</p>
           {error && <Alert>{error}</Alert>}
-          {fixed.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-200">
-              <span className="flex-1"><b>{fixed.length}</b> produto(s) com código novo. Troque as etiquetas deles.</span>
-              <Link to="/estoque/etiquetas" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white"><Printer size={14} /> Imprimir etiquetas</Link>
-            </div>
-          )}
+          {pending.length > 0 && <PendingLabels pending={pending} link={printLink} compact />}
           <div className="max-h-[60vh] divide-y divide-slate-200 overflow-y-auto rounded-xl ring-1 ring-slate-200">
             {groups.map((g) => (
               <div key={g.code} className="p-3" data-testid="dup-group">
@@ -109,5 +104,26 @@ export function DupCodesAlert({ onFixed, refresh }: { onFixed?: () => void; refr
         </div>
       </Modal>
     </>
+  )
+}
+
+/** Produtos que ganharam código novo e esperam a etiqueta nova: nome, código antigo → novo, e o atalho já marcando eles. */
+function PendingLabels({ pending, link, compact = false }: { pending: Row[]; link: string; compact?: boolean }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? pending : pending.slice(0, compact ? 3 : 5)
+  return (
+    <div className={`${compact ? '' : 'mb-4 '}rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-300`} data-testid="dup-pending">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="flex-1 font-semibold">{pending.length} produto(s) com código novo esperando a etiqueta nova</p>
+        <Link to={link} className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700" data-testid="dup-print"><Printer size={14} /> Imprimir etiquetas destes produtos</Link>
+      </div>
+      <ul className="mt-1.5 flex flex-col gap-0.5">
+        {shown.map((r) => (
+          <li key={r.id} className="flex flex-wrap gap-x-2"><span className="min-w-0 flex-1 truncate">{r.name}</span><span className="font-mono text-xs"><s className="text-amber-700">{String(r.attributes?.['Código antigo (repetido)'] ?? '')}</s> → <b>{r.barcode}</b></span></li>
+        ))}
+      </ul>
+      {pending.length > shown.length && <button type="button" onClick={() => setAll(true)} className="mt-1 text-xs font-semibold text-amber-800 underline">ver todos ({pending.length})</button>}
+      <p className="mt-1 text-xs text-amber-800">Some daqui depois que a etiqueta for impressa.</p>
+    </div>
   )
 }
