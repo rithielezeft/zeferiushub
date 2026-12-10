@@ -351,7 +351,7 @@ function OrderModal({ order, settings, products, tenantId, onClose }: { order: D
                       <button type="button" className="p-1.5" onClick={() => setItems((l) => l.map((x, j) => (j === k ? { ...x, qty: x.qty + 1 } : x)))} aria-label="Mais" data-testid="dl-plus"><Plus size={13} /></button>
                     </div>
                     <span className="min-w-0 flex-1 truncate text-sm">{i.name}</span>
-                    <Input inputMode="decimal" value={money(i.price)} onChange={(e) => setItems((l) => l.map((x, j) => (j === k ? { ...x, price: num(e.target.value) } : x)))} className="h-8 w-24 py-1 text-right text-sm" aria-label="Preço" />
+                    <Input money inputMode="decimal" value={money(i.price)} onChange={(e) => setItems((l) => l.map((x, j) => (j === k ? { ...x, price: num(e.target.value) } : x)))} className="h-8 w-24 py-1 text-right text-sm" aria-label="Preço" />
                     <b className="w-20 text-right text-sm">{brl(i.qty * i.price)}</b>
                     <button type="button" onClick={() => setItems((l) => l.filter((_, j) => j !== k))} className="p-1 text-slate-400 hover:text-red-600" aria-label="Remover item"><Trash2 size={15} /></button>
                   </div>
@@ -363,10 +363,10 @@ function OrderModal({ order, settings, products, tenantId, onClose }: { order: D
         </div>
 
         <div className="grid gap-3 sm:grid-cols-4">
-          <Field label="Taxa de entrega"><Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="0,00" data-testid="dl-fee" /></Field>
-          <Field label="Desconto"><Input inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0,00" /></Field>
+          <Field label="Taxa de entrega"><Input money inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="0,00" data-testid="dl-fee" /></Field>
+          <Field label="Desconto"><Input money inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0,00" /></Field>
           <Field label="Pagamento"><Select value={payment} onChange={(e) => setPayment(e.target.value as DOrder['payment'])} data-testid="dl-payment">{Object.entries(PAY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
-          {payment === 'dinheiro' ? <Field label="Troco para"><Input inputMode="decimal" value={changeFor} onChange={(e) => setChangeFor(e.target.value)} placeholder="Ex.: 100,00" /></Field>
+          {payment === 'dinheiro' ? <Field label="Troco para"><Input money inputMode="decimal" value={changeFor} onChange={(e) => setChangeFor(e.target.value)} placeholder="Ex.: 100,00" /></Field>
             : payment !== 'online' ? <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} /> Já está pago</label> : <span />}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -429,7 +429,7 @@ function SettingsModal({ settings, tenantId, onClose }: { settings: DeliverySett
                 <input type="checkbox" checked={c.active} onChange={(e) => setChs((l) => l.map((x, j) => (j === k ? { ...x, active: e.target.checked } : x)))} aria-label={`Usar ${c.name}`} />
                 <span className={`h-2.5 w-2.5 rounded-full ${chColor(c.id)}`} />
                 <Input value={c.name} maxLength={40} onChange={(e) => setChs((l) => l.map((x, j) => (j === k ? { ...x, name: e.target.value } : x)))} className="h-8 min-w-0 flex-1 py-1 text-sm" />
-                <Input inputMode="decimal" value={c.feeText} onChange={(e) => setChs((l) => l.map((x, j) => (j === k ? { ...x, feeText: e.target.value } : x)))} className="h-8 w-20 py-1 text-right text-sm" aria-label={`Comissão ${c.name}`} data-testid="dl-ch-fee" />
+                <Input money inputMode="decimal" value={c.feeText} onChange={(e) => setChs((l) => l.map((x, j) => (j === k ? { ...x, feeText: e.target.value } : x)))} className="h-8 w-20 py-1 text-right text-sm" aria-label={`Comissão ${c.name}`} data-testid="dl-ch-fee" />
                 <span className="text-xs text-slate-500">%</span>
               </div>
             ))}
@@ -444,7 +444,7 @@ function SettingsModal({ settings, tenantId, onClose }: { settings: DeliverySett
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Taxa de entrega padrão (R$)"><Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} data-testid="dl-cfg-fee" /></Field>
+          <Field label="Taxa de entrega padrão (R$)"><Input money inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} data-testid="dl-cfg-fee" /></Field>
           <Field label="Impostos (%)"><Input inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} placeholder="Ex.: 6 (Simples)" /></Field>
           <Field label="Lucro desejado nos pratos (%)"><Input inputMode="decimal" value={margin} onChange={(e) => setMargin(e.target.value)} data-testid="dl-cfg-margin" /></Field>
           <Field label="Repasse do app (dias)"><Input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></Field>
@@ -557,7 +557,7 @@ export function IngredientModal({ ing, onClose, presetName }: { ing: Product | n
         <Field label="Nome"><Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Farinha de trigo, Queijo muçarela, Caixa de pizza" autoFocus data-testid="ing-name" /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Unidade de controle"><Select value={unit} onChange={(e) => setUnit(e.target.value)} data-testid="ing-unit">{ING_UNITS.map(([u, l]) => <option key={u} value={u}>{l}</option>)}</Select></Field>
-          <Field label={`Custo por ${unit} (R$)`}><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Atualiza na compra" data-testid="ing-cost" /></Field>
+          <Field label={`Custo por ${unit} (R$)`}><Input money inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Atualiza na compra" data-testid="ing-cost" /></Field>
           <Field label="Categoria"><Input list="ing-cats" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Selecione ou digite" /><datalist id="ing-cats">{ING_CATS.map((c) => <option key={c} value={c} />)}</datalist></Field>
           <Field label={`Alerta abaixo de (${unit})`}><Input inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder="0" data-testid="ing-min" /></Field>
           {!ing && <Field label={`Tenho hoje (${unit})`}><Input inputMode="decimal" value={initial} onChange={(e) => setInitial(e.target.value)} placeholder="0" data-testid="ing-initial" /></Field>}
@@ -646,7 +646,7 @@ export function MarketPurchase() {
                       {p && subUnits(p.unit).length > 1 ? <Select value={l.contentUnit || p.unit} onChange={(e) => upd(l.key, { contentUnit: e.target.value })} className="w-20" data-testid="mk-content-unit">{subUnits(p.unit).map(([u]) => <option key={u} value={u}>{u}</option>)}</Select> : <span className="self-center px-1 text-sm text-slate-500">{p?.unit ?? ''}</span>}
                     </div>
                   </Field>
-                  <Field label="Preço de cada (R$)"><Input inputMode="decimal" value={l.price} onChange={(e) => upd(l.key, { price: e.target.value })} placeholder="0,00" data-testid="mk-price" /></Field>
+                  <Field label="Preço de cada (R$)"><Input money inputMode="decimal" value={l.price} onChange={(e) => upd(l.key, { price: e.target.value })} placeholder="0,00" data-testid="mk-price" /></Field>
                   <button type="button" onClick={() => setLines((ls) => ls.length > 1 ? ls.filter((x) => x.key !== l.key) : ls)} className="self-end p-2 text-slate-400 hover:text-red-600" aria-label="Remover linha"><Trash2 size={16} /></button>
                 </div>
                 {p && c.qty > 0 && <p className="mt-1.5 text-xs text-slate-600" data-testid="mk-info">Entra <b>{qtyFmt(c.qty)} {p.unit}</b> · total <b>{brl(c.total)}</b> · custo de <b>{brl(c.unitCost)}</b> por {p.unit}{Number(p.cost) > 0 && Math.abs(c.unitCost - Number(p.cost)) > 0.005 ? <span className={c.unitCost > Number(p.cost) ? 'text-red-600' : 'text-emerald-700'}> (antes {brl(Number(p.cost))}, {c.unitCost > Number(p.cost) ? 'subiu' : 'baixou'} {pct(Math.abs(c.unitCost / Number(p.cost) - 1) * 100)})</span> : null}</p>}

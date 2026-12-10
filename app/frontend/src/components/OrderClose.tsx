@@ -176,7 +176,7 @@ export function CloseOrderModal({ order, clientName, onClose }: { order: Closabl
         <p className="-mt-2 text-sm text-slate-500">{order.title}{clientName ? ` · ${clientName}` : ''}</p>
 
         <Field label="Valor do serviço / mão de obra (R$)">
-          <Input type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <Input money type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </Field>
 
         <div>
@@ -197,8 +197,8 @@ export function CloseOrderModal({ order, clientName, onClose }: { order: Closabl
                     {COST_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
                   </Select>
                   <label className="text-xs text-slate-500">Qtd.<Input type="number" inputMode="decimal" min="0" step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} /></label>
-                  <label className="text-xs text-slate-500">Custo un.<Input type="number" inputMode="decimal" min="0" step="0.01" value={l.cost} onChange={(e) => set(i, { cost: e.target.value })} /></label>
-                  <label className="text-xs text-slate-500">Cobrado un.<Input type="number" inputMode="decimal" min="0" step="0.01" value={l.price} onChange={(e) => set(i, { price: e.target.value })} data-testid={`cost-price-${i}`} /></label>
+                  <label className="text-xs text-slate-500">Custo un.<Input money type="number" inputMode="decimal" min="0" step="0.01" value={l.cost} onChange={(e) => set(i, { cost: e.target.value })} /></label>
+                  <label className="text-xs text-slate-500">Cobrado un.<Input money type="number" inputMode="decimal" min="0" step="0.01" value={l.price} onChange={(e) => set(i, { price: e.target.value })} data-testid={`cost-price-${i}`} /></label>
                 </div>
                 {(num(l.cost) > 0 || num(l.price) > 0) && (
                   <p className="mt-1.5 text-right text-xs text-slate-500">

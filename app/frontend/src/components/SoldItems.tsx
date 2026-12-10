@@ -313,7 +313,7 @@ function EditSaleModal({ sale, items, onClose }: { sale: SaleRow; items: Item[];
                 <span className="text-xs text-slate-500">{qtyFmt(items[k].qty)} × {brl(Number(items[k].unit_price))}</span>
                 {items[k].unit_cost != null && (
                   <label className="flex items-center gap-1 text-xs text-slate-500">custo un.
-                    <Input value={x.cost} disabled={cancelled} inputMode="decimal" onChange={(e) => setIts((a) => a.map((y, j) => (j === k ? { ...y, cost: e.target.value } : y)))} className="w-24 text-right" data-testid="sale-edit-cost" />
+                    <Input money value={x.cost} disabled={cancelled} inputMode="decimal" onChange={(e) => setIts((a) => a.map((y, j) => (j === k ? { ...y, cost: e.target.value } : y)))} className="w-24 text-right" data-testid="sale-edit-cost" />
                   </label>
                 )}
               </div>

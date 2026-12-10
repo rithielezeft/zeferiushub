@@ -129,7 +129,7 @@ function PlanEditor({ plan, readOnly, onClose }: { plan: ServicePlan | null; rea
         <fieldset disabled={readOnly} className="flex flex-col gap-4">
           <Field label="Nome *"><Input placeholder="Ex.: Plano Premium" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Preço (R$)"><Input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+            <Field label="Preço (R$)"><Input money inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
             <Field label="Cobrança">
               <Select value={f.billing_cycle} onChange={(e) => setF({ ...f, billing_cycle: e.target.value as PlanCycle })}>
                 {CYCLES.map((c) => <option key={c} value={c}>{BILLING_CYCLE[c]}</option>)}
@@ -194,7 +194,7 @@ export function SubscriptionModal({ clientId, clientName, sub, onClose }: { clie
               </Select>
             </Field>
             <div className="grid grid-cols-3 gap-3">
-              <Field label="Valor (R$)"><Input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+              <Field label="Valor (R$)"><Input money inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
               <Field label="Cobrança">
                 <Select value={f.billing_cycle} onChange={(e) => setF({ ...f, billing_cycle: e.target.value as PlanCycle })}>
                   {CYCLES.map((c) => <option key={c} value={c}>{BILLING_CYCLE[c]}</option>)}

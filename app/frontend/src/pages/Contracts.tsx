@@ -300,7 +300,7 @@ export function ContractEditor({
           </Field>
           <Field label="Título *"><Input placeholder={`Ex.: ${examplesOf(segment).contract}`} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Valor (R$)"><Input type="number" inputMode="decimal" min="0" step="0.01" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></Field>
+            <Field label="Valor (R$)"><Input money type="number" inputMode="decimal" min="0" step="0.01" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></Field>
             <Field label="Cobrança">
               <Select value={form.billing_cycle} onChange={(e) => setForm({ ...form, billing_cycle: e.target.value as Cycle })}>
                 {(Object.keys(BILLING_CYCLE) as Cycle[]).map((k) => <option key={k} value={k}>{BILLING_CYCLE[k]}</option>)}

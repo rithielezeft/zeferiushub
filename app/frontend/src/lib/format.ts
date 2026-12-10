@@ -58,9 +58,15 @@ export const fmtDateTime = (iso: string | null | undefined) =>
 
 export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
+/** Número digitado em português: "1.234,56", "1234.56", "12,5", "1.500" (milhar) e "R$ 10". */
 export const num = (v: unknown) => {
-  const s = String(v ?? '').trim()
-  const n = typeof v === 'number' ? v : parseFloat(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s)
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0
+  let s = String(v ?? '').trim().replace(/R\$|\s/g, '')
+  const lc = s.lastIndexOf(','), ld = s.lastIndexOf('.')
+  if (lc >= 0 && ld >= 0) s = lc > ld ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')
+  else if (lc >= 0) s = s.replace(',', '.')
+  else if (ld >= 0 && (s.split('.').length > 2 || /^-?[1-9]\d{0,2}\.\d{3}$/.test(s))) s = s.replace(/\./g, '')
+  const n = parseFloat(s)
   return Number.isFinite(n) ? n : 0
 }
 

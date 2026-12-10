@@ -268,7 +268,7 @@ function Form({ product, src, duplicate, rec, ings, list, settings, reload, relo
             <div className="flex flex-col gap-5">
               <Section icon={ShoppingBag} title="Custo e estoque">
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <Field label="Custo de compra (R$ por unidade)"><Input inputMode="decimal" value={buyCost} onChange={(e) => setBuyCost(e.target.value)} placeholder="0,00" data-testid="di-buy-cost" /></Field>
+                  <Field label="Custo de compra (R$ por unidade)"><Input money inputMode="decimal" value={buyCost} onChange={(e) => setBuyCost(e.target.value)} placeholder="0,00" data-testid="di-buy-cost" /></Field>
                   {product ? (
                     <div><Field label="Em estoque"><div className="flex gap-1"><Input value={`${qtyFmt(Number(product.stock_qty))} un`} disabled /><Button type="button" variant="secondary" onClick={() => setMoving(true)} className="shrink-0 px-2.5" aria-label="Ajustar estoque"><SlidersHorizontal size={16} /></Button></div></Field></div>
                   ) : <Field label="Quantidade que você tem"><Input inputMode="decimal" value={initial} onChange={(e) => setInitial(e.target.value)} placeholder="0" data-testid="di-initial" /></Field>}
@@ -295,7 +295,7 @@ function Form({ product, src, duplicate, rec, ings, list, settings, reload, relo
                       <tr>
                         <td className="px-3 py-1.5 font-medium">{counter.map((c) => c.name).join(', ') || 'Balcão'}<span className="block text-[11px] font-normal text-slate-500">sem comissão · preço do cardápio</span></td>
                         <td className="px-3 py-1.5 text-right"><button type="button" className="font-semibold text-violet-700 hover:underline" onClick={() => setPrice(money(sugBase))} data-testid="rc-use-base">{brl(sugBase)}</button></td>
-                        <td className="px-3 py-1.5"><Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={money(sugBase)} className="h-8 w-24 py-1 text-right" data-testid="rc-price" /></td>
+                        <td className="px-3 py-1.5"><Input money inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={money(sugBase)} className="h-8 w-24 py-1 text-right" data-testid="rc-price" /></td>
                         <td className="px-3 py-1.5 text-right"><ProfitCell v={profitAt(num(price), 0)} p={num(price)} /></td>
                       </tr>
                       {apps.map((c) => {
@@ -304,7 +304,7 @@ function Form({ product, src, duplicate, rec, ings, list, settings, reload, relo
                           <tr key={c.id}>
                             <td className="px-3 py-1.5 font-medium">{c.name}<span className="block text-[11px] font-normal text-slate-500">comissão {pct(c.fee)}</span></td>
                             <td className="px-3 py-1.5 text-right"><button type="button" className="font-semibold text-violet-700 hover:underline" onClick={() => setChPrices((m) => ({ ...m, [c.id]: money(sg) }))} data-testid={`rc-use-${c.id}`}>{brl(sg)}</button></td>
-                            <td className="px-3 py-1.5"><Input inputMode="decimal" value={chPrices[c.id] ?? ''} onChange={(e) => setChPrices((m) => ({ ...m, [c.id]: e.target.value }))} placeholder={price || '0,00'} className="h-8 w-24 py-1 text-right" data-testid={`rc-ch-${c.id}`} /></td>
+                            <td className="px-3 py-1.5"><Input money inputMode="decimal" value={chPrices[c.id] ?? ''} onChange={(e) => setChPrices((m) => ({ ...m, [c.id]: e.target.value }))} placeholder={price || '0,00'} className="h-8 w-24 py-1 text-right" data-testid={`rc-ch-${c.id}`} /></td>
                             <td className="px-3 py-1.5 text-right"><ProfitCell v={profitAt(mine, c.fee)} p={mine} /></td>
                           </tr>
                         )

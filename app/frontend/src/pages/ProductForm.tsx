@@ -486,7 +486,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                     </div>
                     <div>
                       <Label text={`Custo de cada ${boxWord} (R$)`} help={packVars ? `Quanto você paga pela ${boxWord}. Pode deixar vazio: vira a soma do custo das peças.` : `Quanto você paga por ${boxWord} (último preço de compra).`} />
-                      <Input inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} placeholder={packVars && autoCost ? `${money(autoCost)} (soma)` : '0,00'} aria-label="Custo (R$)" data-testid="product-cost" />
+                      <Input money inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} placeholder={packVars && autoCost ? `${money(autoCost)} (soma)` : '0,00'} aria-label="Custo (R$)" data-testid="product-cost" />
                     </div>
                     <div>
                       <Label text={`Peças em cada ${boxWord}`} help="Quantas peças vêm dentro. Se tiver cores ou tamanhos, você divide essas peças na etapa Variações." />
@@ -503,7 +503,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                     )}
                     <div>
                       <Label text="Custo de cada peça (R$)" help="Quanto você paga por unidade (último preço de compra). Entradas com custo atualizam este valor." />
-                      <Input inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} placeholder="0,00" aria-label="Custo (R$)" data-testid="product-cost" />
+                      <Input money inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} placeholder="0,00" aria-label="Custo (R$)" data-testid="product-cost" />
                     </div>
                     {vars.length > 0 && <p className="self-end pb-2 text-xs text-slate-500 sm:col-span-2">A quantidade de cada variação fica na etapa <b>Estoque</b>.</p>}
                   </div>
@@ -623,7 +623,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                       <Label text={packVars ? `Preço da ${boxWord} fechada (R$)` : isPack ? `Preço da ${boxWord} (R$)` : 'Preço de venda (R$)'} help={packVars ? `É a soma do preço das peças (o que o caixa cobra pela ${boxWord}). Ao mudar aqui, o preço de cada peça muda na mesma proporção.` : 'Quanto o cliente paga.'} />
                       <span className="rounded-full bg-emerald-100 px-2 text-[10px] font-semibold text-emerald-700">Venda</span>
                     </div>
-                    <Input inputMode="decimal" value={packVars ? bpText ?? money(boxPrice) : f.price} placeholder={sugMain ? money(sugMain) : '0,00'}
+                    <Input money inputMode="decimal" value={packVars ? bpText ?? money(boxPrice) : f.price} placeholder={sugMain ? money(sugMain) : '0,00'}
                       onFocus={() => packVars && setBpText(money(boxPrice))} onChange={(e) => (packVars ? setBpText(e.target.value) : setF({ ...f, price: e.target.value }))}
                       onBlur={() => { if (packVars && bpText !== null) { if (Math.abs(num(bpText) - boxPrice) > 0.004) setBoxPriceTo(num(bpText)); setBpText(null) } }} className="text-right text-lg font-semibold" aria-label="Preço de venda (R$)" data-testid="product-price" />
                     <GapBadge g={mainGap} />
@@ -769,8 +769,8 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                         </div>
                         <div className={`mt-2 grid grid-cols-2 gap-2 ${isPack ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
                           {isPack && <Field label={`Na ${boxWord} (peças)`}><Input inputMode="decimal" value={v.pack} placeholder="0" onChange={(e) => { setAutoSplit(false); updVar(v.key, { pack: e.target.value }) }} aria-label={`Peças de ${v.label} na caixa`} data-testid="variant-pack" /></Field>}
-                          <Field label="Custo (R$)"><Input inputMode="decimal" value={v.cost} placeholder={money(pieceCost(v)) || '0'} onChange={(e) => updVar(v.key, { cost: e.target.value })} aria-label={`Custo ${v.label}`} data-testid="variant-cost" />{!v.cost.trim() && pieceCost(v) > 0 && <span className="mt-0.5 block text-[11px] text-slate-400">automático</span>}</Field>
-                          <Field label="Preço (R$)"><Input inputMode="decimal" value={v.price} placeholder={money(piecePrice(v)) || '0'} onChange={(e) => updVar(v.key, { price: e.target.value })} aria-label={`Preço ${v.label}`} data-testid="variant-price" />{!v.price.trim() && piecePrice(v) > 0 && !varGaps[i] && <span className="mt-0.5 block text-[11px] text-slate-400">automático</span>}<GapBadge g={varGaps[i]} small /></Field>
+                          <Field label="Custo (R$)"><Input money inputMode="decimal" value={v.cost} placeholder={money(pieceCost(v)) || '0'} onChange={(e) => updVar(v.key, { cost: e.target.value })} aria-label={`Custo ${v.label}`} data-testid="variant-cost" />{!v.cost.trim() && pieceCost(v) > 0 && <span className="mt-0.5 block text-[11px] text-slate-400">automático</span>}</Field>
+                          <Field label="Preço (R$)"><Input money inputMode="decimal" value={v.price} placeholder={money(piecePrice(v)) || '0'} onChange={(e) => updVar(v.key, { price: e.target.value })} aria-label={`Preço ${v.label}`} data-testid="variant-price" />{!v.price.trim() && piecePrice(v) > 0 && !varGaps[i] && <span className="mt-0.5 block text-[11px] text-slate-400">automático</span>}<GapBadge g={varGaps[i]} small /></Field>
                           <div className="col-span-2 sm:col-span-1"><Field label="Código de barras"><div className="flex gap-1"><Input value={v.barcode} onChange={(e) => updVar(v.key, { barcode: e.target.value })} className="min-w-0 font-mono" inputMode="numeric" aria-label={`Código de barras ${v.label}`} data-testid="variant-barcode" />{!v.barcode.trim() && <Button type="button" variant="secondary" className="shrink-0 px-2.5 text-emerald-700" onClick={async () => { const c = await newCode(); if (c) updVar(v.key, { barcode: c }) }} aria-label={`Gerar código ${v.label}`} data-testid="variant-gen-code"><Wand2 size={15} /></Button>}</div></Field></div>
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">

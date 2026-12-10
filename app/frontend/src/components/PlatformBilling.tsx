@@ -138,8 +138,8 @@ function PlanEditor({ plan, onClose }: { plan: PlatformPlan; onClose: (changed?:
             <Field label="Para quem"><Input value={f.who} onChange={(e) => setF({ ...f, who: e.target.value })} /></Field>
           </div>
           <div className="grid grid-cols-3 gap-3">
-            <Field label="Preço mensal (R$)"><Input inputMode="decimal" value={f.price_monthly} onChange={(e) => setF({ ...f, price_monthly: e.target.value })} /></Field>
-            <Field label="Preço anual (R$)"><Input inputMode="decimal" placeholder="Opcional" value={f.price_yearly} onChange={(e) => setF({ ...f, price_yearly: e.target.value })} /></Field>
+            <Field label="Preço mensal (R$)"><Input money inputMode="decimal" value={f.price_monthly} onChange={(e) => setF({ ...f, price_monthly: e.target.value })} /></Field>
+            <Field label="Preço anual (R$)"><Input money inputMode="decimal" placeholder="Opcional" value={f.price_yearly} onChange={(e) => setF({ ...f, price_yearly: e.target.value })} /></Field>
             <Field label="Usuários"><Input type="number" min={1} value={f.user_limit} onChange={(e) => setF({ ...f, user_limit: e.target.value })} /></Field>
           </div>
           <Field label="O que inclui (um item por linha)"><Textarea rows={5} value={f.features} onChange={(e) => setF({ ...f, features: e.target.value })} /></Field>

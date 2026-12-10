@@ -150,7 +150,7 @@ function POEditor({ po, preset, products, suppliers, onClose }: { po: PO | null;
               <div key={idx} className="grid grid-cols-[1fr_70px_90px_auto] items-center gap-2 text-sm">
                 <span className="truncate">{i.description}</span>
                 <Input inputMode="decimal" value={i.qty} onChange={(e) => setItems((l) => l.map((x, j) => (j === idx ? { ...x, qty: e.target.value } : x)))} aria-label="Quantidade" />
-                <Input inputMode="decimal" value={i.unit_cost} onChange={(e) => setItems((l) => l.map((x, j) => (j === idx ? { ...x, unit_cost: e.target.value } : x)))} aria-label="Custo unitário" placeholder="Custo" />
+                <Input money inputMode="decimal" value={i.unit_cost} onChange={(e) => setItems((l) => l.map((x, j) => (j === idx ? { ...x, unit_cost: e.target.value } : x)))} aria-label="Custo unitário" placeholder="Custo" />
                 <button className="text-slate-400 hover:text-red-600" onClick={() => setItems((l) => l.filter((_, j) => j !== idx))} aria-label="Remover"><Trash2 size={16} /></button>
               </div>
             ))}

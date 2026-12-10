@@ -402,7 +402,7 @@ export function MoveModal({ product, kind, onClose }: { product: Product; kind: 
         <p className="text-sm text-slate-500">Saldo atual: <b>{qtyFmt(product.stock_qty)} {product.unit}</b></p>
         <div className="grid grid-cols-2 gap-3">
           <Field label={kind === 'adjust' ? 'Saldo contado' : 'Quantidade'}><Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus /></Field>
-          {kind === 'in' && <Field label="Custo unitário (R$)"><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>}
+          {kind === 'in' && <Field label="Custo unitário (R$)"><Input money inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>}
         </div>
         <Field label="Motivo / observação"><Input placeholder={kind === 'in' ? 'Ex.: NF 1234 fornecedor' : kind === 'out' ? 'Ex.: venda, perda, brinde' : 'Ex.: inventário mensal'} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         {kind === 'in' && <p className="text-xs text-slate-500">Informando o custo, o custo do produto é atualizado.</p>}

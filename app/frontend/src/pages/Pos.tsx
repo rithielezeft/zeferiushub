@@ -185,7 +185,7 @@ export default function Pos() {
           {err && <div className="mt-3"><Alert>{err}</Alert></div>}
           {canEdit ? (
             <div className="mt-4 flex flex-col gap-3">
-              <Field label="Troco inicial (R$)"><Input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0,00" data-testid="pos-opening" /></Field>
+              <Field label="Troco inicial (R$)"><Input money inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0,00" data-testid="pos-opening" /></Field>
               <Button onClick={openCash} disabled={busy} data-testid="pos-open">Abrir caixa</Button>
             </div>
           ) : <div className="mt-4"><Alert kind="info">Você só pode consultar a frente de caixa.</Alert></div>}
@@ -650,7 +650,7 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
                 <Select value={p.method} disabled={paidRow(p)} onChange={(e) => { const m = e.target.value as Method; if (m === 'vale') payTouched.current = true; setLookupErr((er) => ({ ...er, [idx]: '' })); setPays((ps) => ps.map((x, j) => (j === idx ? (m === 'vale' ? { method: m, amount: '', code: '', info: null } : { method: m, amount: x.method === 'vale' ? money(coverFor(idx, Infinity, ps)) : x.amount, machine: isCardish(m) ? defaultMachine(m) : undefined, installments: 1 }) : x))) }} aria-label="Forma de pagamento" data-testid={`pos-method-${idx}`}>
                   {Object.entries(METHOD).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </Select>
-                <Input className="w-28 text-right" inputMode="decimal" value={p.amount} disabled={paidRow(p)} onChange={(e) => { payTouched.current = true; setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, amount: e.target.value } : x))) }} aria-label="Valor" data-testid={`pos-amount-${idx}`} />
+                <Input money className="w-28 text-right" inputMode="decimal" value={p.amount} disabled={paidRow(p)} onChange={(e) => { payTouched.current = true; setPays((ps) => ps.map((x, j) => (j === idx ? { ...x, amount: e.target.value } : x))) }} aria-label="Valor" data-testid={`pos-amount-${idx}`} />
                 {pays.length > 1 && !paidRow(p) && <button className="text-slate-400 hover:text-red-600" aria-label="Remover forma" onClick={() => { setLookupErr({}); setPays((ps) => ps.filter((_, j) => j !== idx)) }}><X size={16} /></button>}
               </div>
               {isCardish(p.method) && pos.machines.length > 0 && (() => {
@@ -797,7 +797,7 @@ function AvulsoModal({ onClose, onAdd }: { onClose: () => void; onAdd: (i: CartI
         <Field label="Descrição"><Input autoFocus value={d.description} onChange={(e) => setD({ ...d, description: e.target.value })} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Quantidade"><Input inputMode="decimal" value={d.qty} onChange={(e) => setD({ ...d, qty: e.target.value })} /></Field>
-          <Field label="Preço (R$)"><Input inputMode="decimal" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} /></Field>
+          <Field label="Preço (R$)"><Input money inputMode="decimal" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} /></Field>
         </div>
         <Button disabled={!d.description.trim() || num(d.qty) <= 0} onClick={() => onAdd({ key: rid(), product_id: null, description: d.description.trim(), qty: num(d.qty), unit_price: num(d.price), discount: 0 })}>Adicionar</Button>
       </div>
@@ -882,7 +882,7 @@ function CashMoveModal({ session, onClose }: { session: Session; onClose: () => 
           <button onClick={() => setKind('withdrawal')} className={`flex items-center justify-center gap-2 rounded-lg border p-3 text-sm ${kind === 'withdrawal' ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200'}`}><ArrowUpCircle size={16} /> Sangria (retirar)</button>
           <button onClick={() => setKind('supply')} className={`flex items-center justify-center gap-2 rounded-lg border p-3 text-sm ${kind === 'supply' ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200'}`}><ArrowDownCircle size={16} /> Suprimento (colocar)</button>
         </div>
-        <Field label="Valor (R$)"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Field label="Valor (R$)"><Input money inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="Motivo"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex.: depósito no banco, troco" /></Field>
         {err && <Alert>{err}</Alert>}
         {ok && <Alert kind="success">{ok}</Alert>}
@@ -971,7 +971,7 @@ function CloseCashModal({ session, onClose, onClosed }: { session: Session; onCl
                   <div className="mt-2 flex justify-between rounded-lg bg-slate-50 px-3 py-2 font-semibold"><span>Total contado</span><span data-testid="pos-bills-total">{brl(billsTotal)}</span></div>
                 </div>
               ) : (
-                <Field label="Dinheiro contado na gaveta (R$)"><Input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} data-testid="pos-counted" /></Field>
+                <Field label="Dinheiro contado na gaveta (R$)"><Input money inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} data-testid="pos-counted" /></Field>
               )}
               {!blind && hasCount && <div className={diff === 0 ? 'text-emerald-600' : 'text-amber-600'} data-testid="pos-diff">{diff === 0 ? 'Caixa batendo.' : diff > 0 ? `Sobra de ${brl(diff)}` : `Falta de ${brl(-diff)}`}</div>}
               <Field label={overTol && cfg.require_note ? 'Motivo da diferença (obrigatório)' : 'Observação'}>

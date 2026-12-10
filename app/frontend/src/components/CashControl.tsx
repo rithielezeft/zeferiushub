@@ -300,7 +300,7 @@ function CashSessionDetail({ row, admin, onClose }: { row: CashRow; admin: boole
         {admin && row.status === 'open' && (
           <div className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3">
             <p className="flex items-center gap-1.5 font-medium"><Lock size={14} /> Fechar este caixa (esquecido aberto)</p>
-            <Field label="Dinheiro contado na gaveta (R$)"><Input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} data-testid="cash-force-counted" /></Field>
+            <Field label="Dinheiro contado na gaveta (R$)"><Input money inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} data-testid="cash-force-counted" /></Field>
             <Field label="Observação"><Input value={closeNote} onChange={(e) => setCloseNote(e.target.value)} /></Field>
             <Button variant="secondary" onClick={forceClose} loading={busy} disabled={counted === ''} data-testid="cash-force-close">Fechar caixa</Button>
           </div>
@@ -340,7 +340,7 @@ export function CashSettingsModal({ onClose }: { onClose: () => void }) {
   )
   const moneyField = (k: 'tolerance' | 'default_opening' | 'max_withdrawal', label: string, hint: string) => (
     <Field label={label}>
-      <Input inputMode="decimal" placeholder="0,00" value={money[k]} onChange={(e) => { setOk(false); setMoney((m) => ({ ...m, [k]: e.target.value })) }} data-testid={`cs-${k}`} />
+      <Input money inputMode="decimal" placeholder="0,00" value={money[k]} onChange={(e) => { setOk(false); setMoney((m) => ({ ...m, [k]: e.target.value })) }} data-testid={`cs-${k}`} />
       <span className="mt-1 block text-xs text-slate-500">{hint}</span>
     </Field>
   )

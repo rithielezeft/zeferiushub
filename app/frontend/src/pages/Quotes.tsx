@@ -314,7 +314,7 @@ function QuoteEditor({
                       <Input type="number" inputMode="decimal" min="0" step="any" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} disabled={locked} />
                     </label>
                     <label className="text-xs text-slate-500">Valor unit.
-                      <Input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0,00" value={l.unit_price} onChange={(e) => setLine(i, { unit_price: e.target.value })} disabled={locked} />
+                      <Input money type="number" inputMode="decimal" min="0" step="0.01" placeholder="0,00" value={l.unit_price} onChange={(e) => setLine(i, { unit_price: e.target.value })} disabled={locked} />
                     </label>
                     <p className="pb-3 text-right text-sm font-medium">{brl(num(l.quantity) * num(l.unit_price))}</p>
                   </div>

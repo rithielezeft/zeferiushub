@@ -169,7 +169,7 @@ export function ChargeModal({ amount, description, orderId, clientId: fixedClien
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Valor (R$) *"><Input inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></Field>
+            <Field label="Valor (R$) *"><Input money inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></Field>
             <Field label="Vencimento"><Input type="date" min={localDate()} value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} /></Field>
           </div>
           <Field label="Descrição *"><Input maxLength={300} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required /></Field>

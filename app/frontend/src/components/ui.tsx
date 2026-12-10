@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SelectHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react'
+import React, { useEffect, useRef, useState, type SelectHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react'
 import { X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 
@@ -55,8 +55,40 @@ const fieldCls = (extra?: string) => {
   return cx(fixed ? inputCls.replace('w-full ', 'shrink-0 ') : inputCls, extra)
 }
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
-  return <input {...props} className={fieldCls(props.className)} />
+/** Valor em reais digitado de qualquer jeito: "1.234,56", "1234.56", "1.500", "R$ 12,9" → número (ou NaN). */
+export function parseMoney(v: unknown): number {
+  if (typeof v === 'number') return v
+  let s = String(v ?? '').replace(/R\$|\s/g, '').replace(/[^\d,.-]/g, '')
+  if (!s || s === '-') return NaN
+  const neg = s.startsWith('-'); s = s.replace(/-/g, '')
+  const lc = s.lastIndexOf(','), ld = s.lastIndexOf('.')
+  if (lc >= 0 && ld >= 0) s = lc > ld ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')       // os dois: o último é o decimal
+  else if (lc >= 0) s = s.split(',').length > 2 ? s.replace(/,/g, '') : s.replace(',', '.')                // só vírgula
+  else if (ld >= 0 && (s.split('.').length > 2 || /^[1-9]\d{0,2}\.\d{3}$/.test(s))) s = s.replace(/\./g, '')    // 1.500 / 1.234.567 = milhar
+  const n = parseFloat(s)
+  return Number.isFinite(n) ? (neg ? -n : n) : NaN
+}
+export const formatMoney = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+type InputProps = InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement>; /** campo de valor em reais: "R$" na frente, aceita vírgula e ponto e arruma ao sair */ money?: boolean }
+export function Input({ money, ...props }: InputProps) {
+  if (!money) return <input {...props} className={fieldCls(props.className)} />
+  const fixed = !!props.className && /(^|\s)w-(?!full\b)\S+/.test(props.className)
+  const fire = (value: string, e: React.FocusEvent<HTMLInputElement> | React.KeyboardEvent<HTMLInputElement>) => {
+    if (value === e.currentTarget.value) return
+    props.onChange?.({ ...e, target: { ...e.currentTarget, value }, currentTarget: { ...e.currentTarget, value } } as unknown as React.ChangeEvent<HTMLInputElement>)
+  }
+  const tidy = (raw: string) => { const n = parseMoney(raw); return raw.trim() === '' || Number.isNaN(n) ? raw : formatMoney(n) }
+  return (
+    <span className={cx('relative inline-flex', fixed ? 'shrink-0' : 'w-full', props.className?.match(/(^|\s)(w-\S+)/)?.[2])}>
+      <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" aria-hidden>R$</span>
+      <input {...props} type="text" inputMode="decimal" autoComplete="off"
+        onChange={(e) => { e.target.value = e.target.value.replace(/[^\d,.\-\s]/g, ''); props.onChange?.(e) }}
+        onBlur={(e) => { fire(tidy(e.currentTarget.value), e); props.onBlur?.(e) }}
+        onKeyDown={(e) => { if (e.key === 'Enter') fire(tidy(e.currentTarget.value), e); props.onKeyDown?.(e) }}
+        className={cx(fieldCls(props.className), 'w-full pl-9')} />
+    </span>
+  )
 }
 
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {

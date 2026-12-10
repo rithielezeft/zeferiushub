@@ -244,7 +244,7 @@ function EntryEditor({
         </div>
         <Field label="Descrição *"><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder={form.type === 'receivable' ? 'Ex.: Instalação — Condomínio' : 'Ex.: Compra de cabos'} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Valor (R$) *"><Input type="number" inputMode="decimal" min="0" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
+          <Field label="Valor (R$) *"><Input money type="number" inputMode="decimal" min="0" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
           <Field label="Vencimento"><Input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></Field>
         </div>
         <Field label="Categoria">

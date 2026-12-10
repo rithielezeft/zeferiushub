@@ -164,7 +164,7 @@ function NewCreditModal({ onClose }: { onClose: (c?: StoreCredit) => void }) {
     <Modal open title="Emitir vale avulso" onClose={() => onClose()}>
       <div className="flex flex-col gap-3">
         {err && <Alert>{err}</Alert>}
-        <Field label="Valor (R$)"><Input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} data-testid="credit-amount" /></Field>
+        <Field label="Valor (R$)"><Input money inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} data-testid="credit-amount" /></Field>
         <Field label="Cliente">
           <Select value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })}><option value="">— Sem cadastro —</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
         </Field>

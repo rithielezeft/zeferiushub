@@ -441,7 +441,7 @@ export function OrderEditor({
             </Select>
           </Field>
           <Field label="Valor (R$)">
-            <Input type="number" inputMode="decimal" min="0" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+            <Input money type="number" inputMode="decimal" min="0" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
           </Field>
         </div>
         {segment.orderFields.length > 0 && (
