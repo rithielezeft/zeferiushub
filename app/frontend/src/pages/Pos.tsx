@@ -275,6 +275,15 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   }
 
   const favs = useMemo(() => (products ?? []).filter((p) => p.active && p.favorite && (!parentIds.has(p.id) || boxOf.has(p.id))).slice(0, 12), [products, parentIds, boxOf])
+  /** todos os produtos com esse código (códigos curtos de etiqueta antiga podem se repetir) */
+  const findAllByCode = useCallback((code: string) => {
+    const c = code.trim()
+    if (!c || !products) return []
+    const n = /^\d{1,7}$/.test(c) ? c.replace(/^0+/, '') || '0' : null
+    const same = (v: string | null | undefined) => !!v && (v === c || (n !== null && /^\d{1,7}$/.test(v) && (v.replace(/^0+/, '') || '0') === n))
+    return products.filter((p) => p.active && !parentIds.has(p.id) && (same(p.barcode) || same(p.sku)))
+  }, [products, parentIds])
+  const [pick, setPick] = useState<{ code: string; list: Product[] } | null>(null)
   const findByCode = useCallback((code: string) => {
     const c = code.trim()
     const exact = products?.find((p) => p.active && (p.barcode === c || p.sku === c || productCode(p.number) === c.toUpperCase()))
@@ -285,11 +294,13 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   }, [products])
 
   const onScan = useCallback((code: string) => {
+    const many = findAllByCode(code)
+    if (many.length > 1) { beep(true); setPick({ code: code.trim(), list: many }); setSearch(code.trim()); setMsg({ kind: 'info', text: `O código ${code.trim()} é de ${many.length} produtos: escolha qual na lista.` }); return }
     const p = findByCode(code)
     if (p && boxOf.has(p.id)) { addBox(p); beep(true) }
     else if (p && parentIds.has(p.id)) { beep(true); setSearch(p.name); setMsg({ kind: 'info', text: `${p.name} tem variações: escolha qual na lista.` }) }
     else if (p) { add(p); beep(true); setMsg(null) } else { beep(false); setMsg({ kind: 'error', text: `Código ${code} não encontrado no estoque.` }) }
-  }, [findByCode, parentIds, boxOf]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [findByCode, findAllByCode, parentIds, boxOf]) // eslint-disable-line react-hooks/exhaustive-deps
   useBarcodeScanner(onScan, !camera && !receipt && !modal)
 
   // "3*7891234567890" (ou 3x) vende 3 unidades do código; funciona com busca por nome também
@@ -298,11 +309,14 @@ function Register({ session, onClosed }: { session: Session; onClosed: () => voi
   const searchQty = multi ? num(multi[1]) : 1
   const matches = useMemo(() => {
     const q = searchTerm.trim().toLowerCase()
+    if (pick && pick.code.toLowerCase() === q) return pick.list
     if (!q || !products) return []
     return products.filter((p) => p.active && (!parentIds.has(p.id) || boxOf.has(p.id)) && (p.name.toLowerCase().includes(q) || p.barcode?.includes(q) || p.sku?.toLowerCase().includes(q) || productCode(p.number).toLowerCase() === q || (p.brand ?? '').toLowerCase().includes(q))).slice(0, 8)
-  }, [searchTerm, products, parentIds, boxOf])
+  }, [searchTerm, products, parentIds, boxOf, pick])
 
   function onSearchEnter() {
+    const many = findAllByCode(searchTerm)
+    if (many.length > 1) { setPick({ code: searchTerm.trim(), list: many }); setMsg({ kind: 'info', text: `O código ${searchTerm.trim()} é de ${many.length} produtos: escolha qual na lista.` }); return }
     const exact = findByCode(searchTerm)
     const q = searchQty > 0 ? searchQty : 1
     if (exact && boxOf.has(exact.id)) { addBox(exact, Math.max(1, Math.floor(q))); beep(true); setSearch(''); return }

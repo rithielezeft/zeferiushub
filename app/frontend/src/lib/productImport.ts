@@ -217,7 +217,8 @@ export function analyze(header: string[], data: Rows, map: Partial<Record<FieldK
     if (!o.barcode) continue
     if (owner.get(o.barcode) === o) { if (o.barcode.length < 6) keptShort++; continue }
     const short = o.barcode.replace(/\D/g, '').length < 6 && o.barcode.length < 6, dup = (seen.get(o.barcode) ?? 0) > 1
-    if (short && !dup && keepShort) { o.barcode = o.barcode.trim(); keptShort++; continue }
+    // etiqueta antiga com código curto: fica como está, mesmo repetido (no caixa, o código repetido pergunta qual produto)
+    if (short && keepShort) { o.barcode = o.barcode.trim(); keptShort++; continue }
     if (short || dup) { o.extras = { ...(o.extras ?? {}), 'Código no arquivo': o.barcode }; delete o.barcode; if (dup) dupCodes++; else shortCodes++ }
   }
 

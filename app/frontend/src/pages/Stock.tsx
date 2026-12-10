@@ -138,6 +138,8 @@ export default function Stock() {
   // leitor USB/Bluetooth direto na tela (sem abrir janela): abre o produto ou cadastra o novo
   useBarcodeScanner((code) => {
     beep()
+    const many = all.filter((x) => x.barcode === code)
+    if (many.length > 1) { setQ(code); setNotice({ kind: 'info', text: `O código ${code} é de ${many.length} produtos: veja a lista.` }); return }
     const p = all.find((x) => x.barcode === code || (x.sku ?? '').toLowerCase() === code.toLowerCase())
     if (p) { setNotice({ kind: 'success', text: `Leitor: ${p.name}` }); setEditing(editFor(p)) }
     else { setNotice({ kind: 'info', text: `Código ${code} não cadastrado. Preencha o produto.` }); setEditing({ barcode: code }) }
