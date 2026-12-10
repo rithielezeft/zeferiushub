@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowLeft, BadgeDollarSign, Boxes, Calculator, Camera, Check, ChevronDown, Copy, FileText, History, ImagePlus, Layers, ListPlus, MapPin, Package,
+  ArrowLeft, BadgeDollarSign, Boxes, Calculator, Camera, Check, ChevronDown, ChevronUp, Copy, FileText, History, ImagePlus, Layers, ListPlus, MapPin, Package,
   PackageOpen, Plus, Printer, Save, ScanLine, SlidersHorizontal, Sparkles, Star, Tag, Truck, Wand2, X, CircleHelp, Settings2,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -26,6 +26,8 @@ const VARIANT_PRESETS: [string, string[]][] = [
 ]
 const TOUR_KEY = 'zh.tour.product.v1'
 type Tab = 'dados' | 'preco' | 'variacoes' | 'estoque'
+/** 79.9 → "79,90" (como aparece nos campos de valor) */
+const brMoney = (n: number) => (n ? (Math.round(n * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '')
 interface VarRow { key: string; id?: string; label: string; size: string; name: string; price: string; cost: string; barcode: string; stock: string; min: string; pack: string; current?: number; custom?: boolean }
 interface Supplier { id: string; name: string }
 /** formação de preço guardada no produto (percentuais) */
@@ -85,10 +87,22 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
   }) }
   const [vars, setVars] = useState<VarRow[]>(() => draft ? draft.vars : variants.filter((v) => v.active).map((v) => ({
     key: duplicate ? rid() : v.id, id: duplicate ? undefined : v.id, label: v.variant_label ?? '', size: v.variant_size ?? '', name: v.name_custom && !duplicate ? v.name : '', custom: !!v.name_custom && !duplicate,
-    price: qtyIn(Number(v.price)), cost: qtyIn(Number(v.cost)), barcode: duplicate ? '' : String(v.barcode ?? ''), stock: duplicate ? '' : qtyIn(Number(v.stock_qty)), current: duplicate ? undefined : Number(v.stock_qty),
+    price: brMoney(Number(v.price)), cost: brMoney(Number(v.cost)), barcode: duplicate ? '' : String(v.barcode ?? ''), stock: duplicate ? '' : qtyIn(Number(v.stock_qty)), current: duplicate ? undefined : Number(v.stock_qty),
     min: Number(v.min_stock) ? qtyIn(Number(v.min_stock)) : '', pack: v.pack_qty ? qtyIn(Number(v.pack_qty)) : '',
   })))
   const hadVariants = !duplicate && variants.length > 0
+  // grade: produto principal sem preço; cada variação tem nome, preço e quantidade próprios
+  const [grade, setGrade] = useState(() => !PACK_UNITS.includes(src?.unit ?? 'un') && (draft ? draft.vars.length > 0 : variants.some((v) => v.active)))
+  // inativas: aparecem no fim da lista, com o botão para ativar de novo
+  const [offVars, setOffVars] = useState<VarRow[]>(() => draft || duplicate ? [] : variants.filter((v) => !v.active).map((v) => ({
+    key: v.id, id: v.id, label: v.variant_label ?? '', size: v.variant_size ?? '', name: v.name_custom ? v.name : '', custom: !!v.name_custom,
+    price: brMoney(Number(v.price)), cost: brMoney(Number(v.cost)), barcode: String(v.barcode ?? ''), stock: qtyIn(Number(v.stock_qty)), current: Number(v.stock_qty),
+    min: Number(v.min_stock) ? qtyIn(Number(v.min_stock)) : '', pack: v.pack_qty ? qtyIn(Number(v.pack_qty)) : '',
+  })))
+  const [openVar, setOpenVar] = useState<string | null>(null)
+  const [allOpen, setAllOpen] = useState(false)
+  const [selVars, setSelVars] = useState<Set<string>>(new Set())
+  const [bulkPrice, setBulkPrice] = useState('')
   const [attrs, setAttrs] = useState<Record<string, string>>(draft?.attrs ?? src?.attributes ?? {})
   const [image, setImage] = useState<string | null>(draft ? draft.image : src?.image ?? null)
   // lançar a compra (quantidade × custo) em Contas a pagar
@@ -166,7 +180,8 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
   const autoCost = packVars ? r2(vars.reduce((t, v) => t + num(v.pack) * (v.cost.trim() ? num(v.cost) : 0), 0)) : 0
   const autoPrice = packVars ? r2(vars.reduce((t, v) => t + num(v.pack) * piecePrice(v), 0)) : 0
   const boxCost = packVars ? (f.cost.trim() ? num(f.cost) : autoCost) : num(f.cost)
-  const boxPrice = packVars ? autoPrice : num(f.price)
+  const gradeMin = grade && !isPack && vars.length ? Math.min(...vars.map((v) => piecePrice(v)).filter((n) => n > 0)) : 0
+  const boxPrice = packVars ? autoPrice : grade && !isPack && vars.length ? (Number.isFinite(gradeMin) ? gradeMin : 0) : num(f.price)
   const profit = boxPrice - boxCost
   const margin = boxPrice > 0 ? (profit / boxPrice) * 100 : 0
   const money = (n: number) => (n ? r2(n).toFixed(2).replace('.', ',') : '')
@@ -278,6 +293,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
   async function save() {
     if (!current || readOnly) return
     if (!f.name.trim()) { setTab('dados'); return setError('Informe o nome do produto.') }
+    if (grade && !isPack && !vars.length) { setTab('variacoes'); return setError('Produto em grade: adicione ao menos uma variação (nome, preço e quantidade).') }
     setBusy(true); setError('')
     // produto novo sem código: cria sozinho conforme a opção da empresa
     let autoCode: string | null = null
@@ -308,7 +324,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
         })
       }
     }
-    if (vars.length || hadVariants) {
+    if (vars.length || offVars.length || hadVariants) {
       const { error: ve } = await supabase.rpc('save_product_variants', {
         p_parent: pid,
         p_variants: vars.map((v) => ({
@@ -318,7 +334,10 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
           // estoque digitado vale como total; sem digitar, a entrada das caixas é feita abaixo (receive_pack)
           stock: v.id ? (v.stock.trim() !== '' ? (Math.abs(num(v.stock) - (v.current ?? 0)) > 0.0005 ? num(v.stock) : null) : manualStock && boxesIn * num(v.pack) > 0 ? autoStock(v) : null)
             : v.stock.trim() !== '' ? num(v.stock) : manualStock ? autoStock(v) : 0, active: true,
-        })),
+        })).concat(offVars.filter((v) => v.id).map((v) => ({
+          id: v.id ?? null, label: v.label.trim(), size: v.size.trim() || null, name: v.custom && v.name.trim() ? v.name.trim() : null,
+          price: r2(num(v.price)), cost: r2(num(v.cost)), barcode: v.barcode.trim() || null, min_stock: num(v.min), pack_qty: isPack ? num(v.pack) : 0, stock: null, active: false,
+        }))),
       })
       if (ve) { setBusy(false); setTab('variacoes'); return setError(ve.message.replace(/^.*?ERROR:\s*/, '')) }
       if (isPack && boxesIn > 0 && !manualStock) {
@@ -473,11 +492,21 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                 </div>
               </Section>
 
-              <Section icon={PackageOpen} title="Como você compra" tour="buy" testid="buy-section">
-                <div className="grid grid-cols-2 gap-2">
-                  <Choice active={!isPack} onClick={() => !isPack || setF({ ...f, unit: 'un' })} icon={Package} title="Peças avulsas" sub="Compra e vende cada peça" testid="buy-piece" />
-                  <Choice active={isPack} onClick={() => isPack || setF({ ...f, unit: 'cx' })} icon={Boxes} title="Caixa fechada" sub="Vem uma caixa com várias peças" testid="buy-box" />
+              <Section icon={Layers} title="Tipo de produto" testid="type-section">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Choice active={!isPack && !grade} onClick={() => { setGrade(false); if (isPack) setF({ ...f, unit: 'un' }) }} icon={Package} title="Avulso" sub="Uma peça, um preço" testid="buy-piece" />
+                  <Choice active={isPack} onClick={() => { setGrade(false); if (!isPack) setF({ ...f, unit: 'cx' }) }} icon={Boxes} title="Caixa fechada" sub="Vem uma caixa com várias peças" testid="buy-box" />
+                  <Choice active={!isPack && grade} onClick={() => { setGrade(true); if (isPack) setF({ ...f, unit: 'un' }) }} icon={Layers} title="Grade" sub="Sem preço próprio; cada variação tem nome, preço e quantidade" testid="buy-grade" />
                 </div>
+                {grade && !isPack && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900 ring-1 ring-violet-200" data-testid="grade-info">
+                    <span className="flex-1">O produto principal não tem preço nem quantidade próprios. {vars.length ? <>São <b>{vars.length}</b> variações; cada uma tem seu nome, preço e quantidade.</> : 'Cadastre as variações (cor, tamanho, modelo) com o preço e a quantidade de cada uma.'}</span>
+                    <button type="button" onClick={() => goTab('variacoes')} className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-700" data-testid="grade-go-vars">{vars.length ? 'Ver variações' : 'Adicionar variações'}</button>
+                  </div>
+                )}
+              </Section>
+
+              <Section icon={PackageOpen} title="Como você compra" tour="buy" testid="buy-section">
                 {isPack ? (
                   <div className="grid gap-3 sm:grid-cols-3" data-testid="box-section">
                     <div>
@@ -495,17 +524,17 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                   </div>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-3" data-testid="piece-section">
-                    {!vars.length && (
+                    {!vars.length && !grade && (
                       <div>
                         <Label text={product ? 'Comprou mais? Quantas' : `Quantas peças você tem (${f.unit})`} help={product ? 'Ao salvar, entra no estoque. Deixe vazio se não chegou nada.' : 'Quantidade que entra no estoque ao salvar.'} />
                         <Input inputMode="decimal" value={f.initial} placeholder="0" onChange={(e) => setF({ ...f, initial: e.target.value })} data-testid="buy-qty" />
                       </div>
                     )}
                     <div>
-                      <Label text="Custo de cada peça (R$)" help="Quanto você paga por unidade (último preço de compra). Entradas com custo atualizam este valor." />
+                      <Label text={grade ? 'Custo padrão das peças (R$, opcional)' : 'Custo de cada peça (R$)'} help={grade ? 'Usado nas variações que ficarem sem custo próprio. Cada variação pode ter o seu custo.' : 'Quanto você paga por unidade (último preço de compra). Entradas com custo atualizam este valor.'} />
                       <Input money inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} placeholder="0,00" aria-label="Custo (R$)" data-testid="product-cost" />
                     </div>
-                    {vars.length > 0 && <p className="self-end pb-2 text-xs text-slate-500 sm:col-span-2">A quantidade de cada variação fica na etapa <b>Estoque</b>.</p>}
+                    {(vars.length > 0 || grade) && <p className="self-end pb-2 text-xs text-slate-500 sm:col-span-2">A quantidade de cada variação você edita na lista de <b>Variações</b> (ou na etapa Estoque).</p>}
                   </div>
                 )}
                 <div className="flex flex-wrap gap-2" data-testid="buy-info">
@@ -602,7 +631,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                   {pc && feePct + pc.margin >= 100 && <p className="mt-1 text-sm text-red-600">A soma das porcentagens passou de 100%: diminua o lucro ou as taxas.</p>}
                 </div>
 
-                {pc && boxCost > 0 && feePct + pc.margin < 100 && (
+                {pc && boxCost > 0 && !(grade && !isPack) && feePct + pc.margin < 100 && (
                   <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-br from-violet-50 to-fuchsia-50 p-3 ring-1 ring-violet-200" data-testid="price-suggestion">
                     <div className="flex-1">
                       <p className="text-xs font-medium text-violet-700">Preço sugerido {isPack ? `da ${boxWord}` : ''}</p>
@@ -617,6 +646,12 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                   </div>
                 )}
 
+                {grade && !isPack ? (
+                  <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200" data-testid="grade-price-info">
+                    <p className="flex-1 text-sm text-slate-700">Produto em <b>grade</b>: não tem preço próprio. O preço de venda é o de <b>cada variação</b>{vars.length && boxPrice > 0 ? <> (a partir de <b data-testid="grade-from">{brl(boxPrice)}</b>)</> : null}. O lucro desejado acima serve para sugerir o preço das variações.</p>
+                    <Button type="button" variant="secondary" onClick={() => goTab('variacoes')}>Preços das variações</Button>
+                  </div>
+                ) : (
                 <div className="grid gap-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200 sm:grid-cols-2">
                   <div>
                     <div className="flex items-center justify-between gap-2">
@@ -637,6 +672,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                     {pc && <div className="flex justify-between gap-2 text-xs text-slate-500"><span>Desejado</span><b className="whitespace-nowrap text-violet-700">{pct(pc.margin)}{mainGap ? ` · ${brl(mainGap.target)}` : ''}</b></div>}
                   </div>
                 </div>
+                )}
               </Section>
               <div className="flex justify-between">
                 <Button type="button" variant="secondary" onClick={() => goTab('dados')}>← Dados</Button>
@@ -716,7 +752,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
           {tab === 'variacoes' && (
             <div className="flex flex-col gap-5">
               <Section icon={Layers} title={`Variações${vars.length ? ` (${vars.length})` : ''}`} tour="variants" testid="variants-box">
-                <p className="-mt-2 text-sm text-slate-500">Cada variação tem nome, tamanho, preço, custo e código de barras. As novas já entram com o custo e o preço calculados pelo que você configurou (custo{isPack ? ` da ${boxWord} ÷ peças` : ' do produto'}{pc ? ' e lucro desejado' : ''}). A quantidade e o alerta de cada uma você define na próxima etapa, Estoque.</p>
+                <p className="-mt-2 text-sm text-slate-500">Cada variação tem nome, tamanho, preço, custo e código de barras. As novas já entram com o custo e o preço calculados pelo que você configurou (custo{isPack ? ` da ${boxWord} ÷ peças` : ' do produto'}{pc ? ' e lucro desejado' : ''}). A quantidade de cada uma você edita direto na lista (o alerta de estoque fica na etapa Estoque).</p>
                 <div className="flex flex-wrap gap-1.5">
                   {VARIANT_PRESETS.map(([l, ls]) => <button key={l} type="button" onClick={() => addVars(ls)} className="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700 ring-1 ring-violet-200 hover:bg-violet-100" data-testid={`vp-${ls[0]}`}>+ {l}</button>)}
                 </div>
@@ -759,8 +795,43 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                   <div className="rounded-xl border-2 border-dashed border-slate-200 p-6 text-center text-sm text-slate-500"><Layers size={26} className="mx-auto mb-2 text-slate-300" />Sem variações: o produto é vendido como um só item.</div>
                 ) : (
                   <div className="flex flex-col gap-2" data-testid="variants-table">
-                    {vars.map((v, i) => (
-                      <div key={v.key} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm" data-testid="variant-row">
+                    {selVars.size > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white" data-testid="vars-bulk">
+                        <b>{selVars.size} marcada(s)</b>
+                        <Input money value={bulkPrice} onChange={(e) => setBulkPrice(e.target.value)} placeholder="Novo preço" className="w-32 text-slate-900" aria-label="Preço para as marcadas" data-testid="vars-bulk-price" />
+                        <Button type="button" variant="secondary" className="px-2.5 py-1.5 text-xs" disabled={!(num(bulkPrice) > 0)} onClick={() => { setVars((vs) => vs.map((x) => (selVars.has(x.key) ? { ...x, price: money(num(bulkPrice)) } : x))); setBulkPrice('') }} data-testid="vars-bulk-apply">Aplicar preço</Button>
+                        <Button type="button" variant="secondary" className="px-2.5 py-1.5 text-xs" onClick={async () => { for (const x of vars) { if (!selVars.has(x.key) || x.barcode.trim()) continue; const c = await newCode(); if (!c) return; updVar(x.key, { barcode: c }) } }}><Wand2 size={13} /> Gerar código</Button>
+                        <Button type="button" variant="secondary" className="px-2.5 py-1.5 text-xs" onClick={() => { const off = vars.filter((x) => selVars.has(x.key)); setVars((vs) => vs.filter((x) => !selVars.has(x.key))); setOffVars((o) => [...o, ...off.filter((x) => x.id)]); setSelVars(new Set()) }} data-testid="vars-bulk-off">Inativar</Button>
+                        <button type="button" className="ml-auto text-xs text-white/70 hover:text-white" onClick={() => setSelVars(new Set())}>Limpar</button>
+                      </div>
+                    )}
+                    <button type="button" onClick={() => { setAllOpen((x) => !x); setOpenVar(null) }} className="self-end text-xs font-medium text-violet-700 hover:underline" data-testid="vars-open-all">{allOpen ? 'Fechar detalhes' : 'Abrir detalhes de todas (custo, código, tamanho)'}</button>
+                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                      <div className="hidden grid-cols-[28px_minmax(0,1fr)_80px_140px_88px_36px] items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-500 sm:grid">
+                        <input type="checkbox" checked={vars.length > 0 && vars.every((x) => selVars.has(x.key))} onChange={(e) => setSelVars(e.target.checked ? new Set(vars.map((x) => x.key)) : new Set())} className="h-4 w-4 accent-violet-600" aria-label="Marcar todas" data-testid="vars-check-all" />
+                        <span>Variação</span><span className="text-right">Quantidade</span><span className="text-right">Preço de venda</span><span className="text-center">Status</span><span />
+                      </div>
+                      {vars.map((v, i) => {
+                        const open = allOpen || openVar === v.key
+                        const stockNowV = v.stock.trim() !== '' ? num(v.stock) : v.current ?? 0
+                        return (
+                          <div key={v.key} className={`border-b border-slate-100 last:border-0 ${open ? 'bg-violet-50/30' : ''}`} data-testid="variant-row">
+                            <div className="grid grid-cols-[24px_minmax(0,1fr)_64px_104px_32px] items-center gap-2 px-3 py-2 sm:grid-cols-[28px_minmax(0,1fr)_80px_140px_88px_36px]">
+                              <input type="checkbox" checked={selVars.has(v.key)} onChange={(e) => setSelVars((s0) => { const n = new Set(s0); if (e.target.checked) n.add(v.key); else n.delete(v.key); return n })} className="h-4 w-4 accent-violet-600" aria-label={`Marcar ${v.label}`} data-testid="var-check" />
+                              <button type="button" onClick={() => setOpenVar(open ? null : v.key)} className="min-w-0 text-left" data-testid="var-open">
+                                <span className="block truncate text-sm font-semibold uppercase">{v.custom && v.name.trim() ? v.name : autoName(v)}</span>
+                                <span className="block truncate font-mono text-xs text-slate-500">{v.barcode.trim() || <span className="font-sans text-amber-700">sem código</span>}{isPack && v.pack ? <span className="font-sans"> · {v.pack} na {boxWord}</span> : null}</span>
+                              </button>
+                              <div title={`Atual: ${qtyFmt(stockNowV)} ${f.unit.toUpperCase()}`}><Input inputMode="decimal" value={v.stock !== '' ? v.stock : qtyIn(autoStock(v))} onChange={(e) => updVar(v.key, { stock: e.target.value })} className="px-2 text-right" aria-label={`Quantidade ${v.label}`} data-testid="var-stock-inline" /></div>
+                              <div><Input money value={v.price} placeholder={money(piecePrice(v)) || '0,00'} onChange={(e) => updVar(v.key, { price: e.target.value })} className="text-right" aria-label={`Preço ${v.label}`} data-testid="var-price-inline" />{!open && <GapBadge g={varGaps[i]} small />}</div>
+                              <label className="hidden cursor-pointer items-center justify-center gap-1.5 text-xs font-medium text-emerald-700 sm:flex" title="Desligar deixa a variação inativa (não aparece no caixa)">
+                                <input type="checkbox" checked onChange={() => { setVars((vs) => vs.filter((x) => x.key !== v.key)); if (v.id) setOffVars((o) => [...o, v]) }} className="peer sr-only" data-testid="var-active" />
+                                <span className="relative h-5 w-9 rounded-full bg-emerald-500 after:absolute after:right-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white" /> Ativo
+                              </label>
+                              <button type="button" onClick={() => setOpenVar(open ? null : v.key)} className="rounded p-1.5 text-slate-500 hover:bg-slate-100" aria-label={`Detalhes de ${v.label}`} data-testid="var-menu">{open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>
+                            </div>
+                            {open && (
+                              <div className="border-t border-violet-100 bg-violet-50/40 p-3" data-testid="variant-detail">
                         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)_auto] items-end gap-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
                           <Field label="Variação (nome, cor)"><Input value={v.label} maxLength={60} onChange={(e) => updVar(v.key, { label: e.target.value })} aria-label="Nome da variação" data-testid="variant-label" /></Field>
                           <Field label="Tamanho"><Input value={v.size} maxLength={20} placeholder="Ex.: M, 42" onChange={(e) => updVar(v.key, { size: e.target.value })} aria-label={`Tamanho ${v.label}`} data-testid="variant-size" /></Field>
@@ -782,8 +853,24 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                           )}
                         </div>
                       </div>
-                    ))}
-                    {product && <p className="text-xs text-slate-500">Variação removida fica inativa (as vendas antigas continuam).</p>}
+                            )}
+                          </div>
+                        )
+                      })}
+                      {offVars.map((v) => (
+                        <div key={v.key} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2 border-t border-slate-100 bg-slate-50 px-3 py-2 opacity-70 sm:grid-cols-[28px_minmax(0,1fr)_80px_140px_88px_36px]" data-testid="variant-off">
+                          <span />
+                          <span className="min-w-0"><span className="block truncate text-sm font-semibold uppercase text-slate-500 line-through">{v.custom && v.name.trim() ? v.name : autoName(v)}</span><span className="block font-mono text-xs text-slate-400">{v.barcode || 'sem código'}</span></span>
+                          <span className="hidden text-right text-sm text-slate-400 sm:block">{qtyFmt(v.current ?? 0)}</span>
+                          <span className="hidden text-right text-sm text-slate-400 sm:block">{brl(num(v.price))}</span>
+                          <button type="button" onClick={() => { setOffVars((o) => o.filter((x) => x.key !== v.key)); setVars((vs) => [...vs, v]) }} className="flex items-center justify-center gap-1.5 text-xs font-medium text-slate-500 hover:text-emerald-700" data-testid="var-reactivate">
+                            <span className="relative h-5 w-9 rounded-full bg-slate-300 after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white" /> Inativo
+                          </button>
+                          <span />
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-slate-500">Toque no nome para ver custo, código, tamanho e nome próprio. Desligar deixa a variação inativa: ela some do caixa, mas as vendas antigas continuam.</p>
                   </div>
                 )}
               </Section>
