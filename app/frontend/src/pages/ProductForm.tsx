@@ -25,7 +25,7 @@ const VARIANT_PRESETS: [string, string[]][] = [
   ['Calçados 33–44', ['33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44']], ['Infantil 2–16', ['2', '4', '6', '8', '10', '12', '14', '16']], ['110V · 220V', ['110V', '220V']],
 ]
 const TOUR_KEY = 'zh.tour.product.v1'
-type Tab = 'dados' | 'preco' | 'estoque' | 'variacoes'
+type Tab = 'dados' | 'preco' | 'variacoes' | 'estoque'
 interface VarRow { key: string; id?: string; label: string; size: string; name: string; price: string; cost: string; barcode: string; stock: string; min: string; pack: string; current?: number; custom?: boolean }
 interface Supplier { id: string; name: string }
 /** formação de preço guardada no produto (percentuais) */
@@ -335,7 +335,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
     await reload()
     setBusy(false)
     // a janela de opções só aparece na última etapa; nas outras, salva e continua
-    if (tab === 'variacoes') { setSaved(pid); return }
+    if (tab === 'estoque') { setSaved(pid); return }
     if (!product) { goWith(navigate, `/estoque/produtos/${pid}`, { tab, notice: 'Produto salvo. Continue para as próximas etapas.' }, true); return }
     setOk('Produto salvo.')
   }
@@ -366,8 +366,8 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
   const TABS: { k: Tab; label: string; short: string; icon: typeof Package; color: string; badge?: string }[] = [
     { k: 'dados', label: 'Dados do produto', short: 'Dados', icon: Package, color: 'text-brand-600 border-brand-600' },
     { k: 'preco', label: 'Preço e lucro', short: 'Preço', icon: BadgeDollarSign, color: 'text-emerald-600 border-emerald-600' },
-    { k: 'estoque', label: 'Estoque', short: 'Estoque', icon: Boxes, color: 'text-sky-600 border-sky-600' },
     { k: 'variacoes', label: 'Variações', short: 'Variações', icon: Layers, color: 'text-violet-600 border-violet-600', badge: vars.length ? String(vars.length) : undefined },
+    { k: 'estoque', label: 'Estoque', short: 'Estoque', icon: Boxes, color: 'text-sky-600 border-sky-600' },
   ]
 
   return (
@@ -640,7 +640,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
               </Section>
               <div className="flex justify-between">
                 <Button type="button" variant="secondary" onClick={() => goTab('dados')}>← Dados</Button>
-                <Button type="button" variant="secondary" onClick={() => goTab('estoque')} data-testid="next-estoque">Continuar →</Button>
+                <Button type="button" variant="secondary" onClick={() => goTab('variacoes')} data-testid="next-variacoes">Continuar →</Button>
               </div>
             </div>
           )}
@@ -708,8 +708,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                 </div>
               </Section>
               <div className="flex justify-between">
-                <Button type="button" variant="secondary" onClick={() => goTab('preco')}>← Preço e lucro</Button>
-                <Button type="button" variant="secondary" onClick={() => goTab('variacoes')} data-testid="next-variacoes">Continuar →</Button>
+                <Button type="button" variant="secondary" onClick={() => goTab('variacoes')}>← Variações</Button>
               </div>
             </div>
           )}
@@ -717,7 +716,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
           {tab === 'variacoes' && (
             <div className="flex flex-col gap-5">
               <Section icon={Layers} title={`Variações${vars.length ? ` (${vars.length})` : ''}`} tour="variants" testid="variants-box">
-                <p className="-mt-2 text-sm text-slate-500">Cada variação tem nome, tamanho, preço, custo e código de barras. As novas já entram com o custo e o preço calculados pelo que você configurou (custo{isPack ? ` da ${boxWord} ÷ peças` : ' do produto'}{pc ? ' e lucro desejado' : ''}). A quantidade e o alerta de cada uma ficam na etapa Estoque.</p>
+                <p className="-mt-2 text-sm text-slate-500">Cada variação tem nome, tamanho, preço, custo e código de barras. As novas já entram com o custo e o preço calculados pelo que você configurou (custo{isPack ? ` da ${boxWord} ÷ peças` : ' do produto'}{pc ? ' e lucro desejado' : ''}). A quantidade e o alerta de cada uma você define na próxima etapa, Estoque.</p>
                 <div className="flex flex-wrap gap-1.5">
                   {VARIANT_PRESETS.map(([l, ls]) => <button key={l} type="button" onClick={() => addVars(ls)} className="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700 ring-1 ring-violet-200 hover:bg-violet-100" data-testid={`vp-${ls[0]}`}>+ {l}</button>)}
                 </div>
@@ -788,7 +787,10 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                   </div>
                 )}
               </Section>
-              <div className="flex justify-start"><Button type="button" variant="secondary" onClick={() => goTab('estoque')}>← Estoque</Button></div>
+              <div className="flex justify-between">
+                <Button type="button" variant="secondary" onClick={() => goTab('preco')}>← Preço e lucro</Button>
+                <Button type="button" variant="secondary" onClick={() => goTab('estoque')} data-testid="next-estoque">Continuar →</Button>
+              </div>
             </div>
           )}
         </div>
