@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, Bike, Calendar, ShoppingCart, CheckCircle2, ClipboardList, DollarSign, Eye, EyeOff, FileText, Lock, Plus, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { OnboardingChecklist } from '../components/OnboardingChecklist'
+import { DupCodesAlert } from '../components/DupCodes'
 import { useAuth } from '../auth/AuthProvider'
 import { useClientOptions } from '../lib/hooks'
 import { QUOTE_STATUS, brl, fmtTime, localDate } from '../lib/format'
@@ -105,6 +106,7 @@ export default function Dashboard() {
         </div>
       </div>
       <OnboardingChecklist />
+      <DupCodesAlert />
       {error && <Alert>{error}</Alert>}
       {!data && !error && <Spinner />}
 

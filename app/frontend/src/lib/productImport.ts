@@ -206,19 +206,19 @@ export function analyze(header: string[], data: Rows, map: Partial<Record<FieldK
   }
   const seen = new Map<string, number>()
   for (const o of [...rows, ...extraParents]) if (o.barcode) seen.set(o.barcode, (seen.get(o.barcode) ?? 0) + 1)
-  // código repetido: fica com o único produto que tem estoque (os outros guardam o código nas informações)
+  // código repetido: código não se repete. Fica com o único produto que tem estoque (ou o primeiro do arquivo);
+  // os outros guardam o código nas informações e aparecem no aviso de códigos repetidos para arrumar
   const owner = new Map<string, ImportRow>()
-  if (dupByStock) {
+  {
     const byCode = new Map<string, ImportRow[]>()
     for (const o of rows) if (o.barcode && (seen.get(o.barcode) ?? 0) > 1) byCode.set(o.barcode, [...(byCode.get(o.barcode) ?? []), o])
-    for (const [c, list] of byCode) { const withStock = list.filter((o) => Number(o.stock_qty || 0) > 0); if (withStock.length === 1) owner.set(c, withStock[0]) }
+    for (const [c, list] of byCode) { const withStock = list.filter((o) => Number(o.stock_qty || 0) > 0); owner.set(c, dupByStock && withStock.length === 1 ? withStock[0] : list[0]) }
   }
   for (const o of rows) {
     if (!o.barcode) continue
     if (owner.get(o.barcode) === o) { if (o.barcode.length < 6) keptShort++; continue }
     const short = o.barcode.replace(/\D/g, '').length < 6 && o.barcode.length < 6, dup = (seen.get(o.barcode) ?? 0) > 1
-    // etiqueta antiga com código curto: fica como está, mesmo repetido (no caixa, o código repetido pergunta qual produto)
-    if (short && keepShort) { o.barcode = o.barcode.trim(); keptShort++; continue }
+    if (short && !dup && keepShort) { o.barcode = o.barcode.trim(); keptShort++; continue }
     if (short || dup) { o.extras = { ...(o.extras ?? {}), 'Código no arquivo': o.barcode }; delete o.barcode; if (dup) dupCodes++; else shortCodes++ }
   }
 

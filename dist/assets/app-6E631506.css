@@ -1613,6 +1613,9 @@
   .border-t-violet-500 {
     border-top-color: var(--color-violet-500);
   }
+  .\!bg-red-600 {
+    background-color: var(--color-red-600) !important;
+  }
   .bg-\[\#6D3BFF\] {
     background-color: #6D3BFF;
   }
@@ -3103,6 +3106,9 @@
     }
     .hover\:border-slate-300:hover {
       border-color: var(--color-slate-300);
+    }
+    .hover\:\!bg-red-700:hover {
+      background-color: var(--color-red-700) !important;
     }
     .hover\:bg-\[\#5a2ee0\]:hover {
       background-color: #5a2ee0;

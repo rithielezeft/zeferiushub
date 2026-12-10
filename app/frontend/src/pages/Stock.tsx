@@ -7,6 +7,7 @@ import { brl, fmtDateTime, num } from '../lib/format'
 import { BarcodeScanner } from '../components/BarcodeScanner'
 import { beep, useBarcodeScanner } from '../lib/useScanner'
 import { ProductImportModal } from '../components/ProductImportModal'
+import { DupCodesAlert } from '../components/DupCodes'
 import { ActionMenu, Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from '../components/ui'
 
 export interface Product {
@@ -46,6 +47,7 @@ export default function Stock() {
   const { current, access, segment } = useAuth()
   const canEdit = access('stock') === 'edit'
   const { list, reload } = useProducts()
+  const dupKey = useMemo(() => (list ?? []).map((p) => p.barcode ?? '').join('|'), [list])
   const navigate = useNavigate()
   // cadastro completo em página própria (abas, resumo, tour)
   const setEditing = (p: Product | { barcode?: string }) => {
@@ -206,6 +208,7 @@ export default function Stock() {
           </div>
         )}
       />
+      <DupCodesAlert refresh={dupKey} onFixed={() => void reload()} />
       {notice && <div className="mb-3"><Alert kind={notice.kind}>{notice.text}</Alert></div>}
 
       {canEdit && (

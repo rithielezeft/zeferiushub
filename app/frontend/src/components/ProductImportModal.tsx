@@ -107,7 +107,7 @@ export function ProductImportModal({ onClose }: { onClose: (changed?: boolean) =
                 {a.continued > 0 && <li>• {a.continued} tamanho(s) sem produto pai logo depois de uma grade: entram nessa grade.</li>}
                 {a.synthetic > 0 && <li>• {a.synthetic} produto(s) pai criado(s) a partir do nome da grade.</li>}
                 {a.shortCodes > 0 && !keepShort && <li>• {a.shortCodes} código(s) curto(s) (ex.: 001) não são código de barras: ficam guardados como "Código no arquivo".</li>}
-                {a.dupCodes > 0 && <li>• {a.dupCodes} código(s) repetido(s) no arquivo: ficam guardados como "Código no arquivo" para não misturar produtos.</li>}
+                {a.dupCodes > 0 && <li>• {a.dupCodes} código(s) repetido(s) no arquivo: o código fica com um produto só; os outros entram sem código e aparecem no aviso <b>Códigos repetidos</b> para você arrumar.</li>}
               </ul>
             )}
 
