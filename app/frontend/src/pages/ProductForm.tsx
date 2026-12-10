@@ -276,6 +276,28 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
     if (!file.type.startsWith('image/')) return setError('Escolha uma imagem (.jpg, .png ou .webp).')
     try { setImage(await resizeImage(file)) } catch (e) { setError((e as Error).message) }
   }
+  // código de barras já usado por outro produto desta empresa (41 e 041 contam como o mesmo)
+  const codeKey = (c: string) => { const t = c.trim(); return /^\d{1,7}$/.test(t) ? t.replace(/^0+/, '') || '0' : t }
+  const selfIds = useMemo(() => new Set([product?.id, ...variants.map((v) => v.id)].filter(Boolean) as string[]), [product, variants])
+  const codeOwners = useMemo(() => {
+    const m = new Map<string, Product>()
+    for (const p of list) if (p.barcode && !selfIds.has(p.id)) m.set(codeKey(p.barcode), p)
+    return m
+  }, [list, selfIds]) // eslint-disable-line react-hooks/exhaustive-deps
+  const takenBy = (c: string): string | null => {
+    if (!c.trim()) return null
+    const k = codeKey(c)
+    const o = codeOwners.get(k)
+    if (o) return o.name
+    // repetido dentro deste cadastro (principal x variação, ou duas variações)
+    const inForm = [f.barcode, ...vars.map((v) => v.barcode)].filter((x) => x.trim() && codeKey(x) === k).length
+    return inForm > 1 ? 'outra variação deste produto' : null
+  }
+  const mainTaken = takenBy(f.barcode)
+  // código que já estava salvo (repetido antigo): avisa, mas não impede salvar o resto; código novo/trocado não pode repetir
+  const origCode = useMemo(() => new Map<string, string>([['main', String(product?.barcode ?? '')], ...variants.map((v) => [v.id, String(v.barcode ?? '')] as [string, string])]), [product, variants])
+  const changed = (key: string | undefined, c: string) => !key || (origCode.get(key) ?? '') !== c.trim()
+
   async function lookup(code = f.barcode) {
     if (!code.trim()) return setError('Informe ou escaneie o código de barras.')
     setLooking(true); setInfo('')
@@ -294,6 +316,9 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
     if (!current || readOnly) return
     if (!f.name.trim()) { setTab('dados'); return setError('Informe o nome do produto.') }
     if (grade && !isPack && !vars.length) { setTab('variacoes'); return setError('Produto em grade: adicione ao menos uma variação (nome, preço e quantidade).') }
+    if (mainTaken && changed('main', f.barcode)) { setTab('dados'); return setError(`O código de barras ${f.barcode.trim()} já existe nesta empresa (${mainTaken}). Use outro código.`) }
+    const vTaken = vars.find((v) => takenBy(v.barcode) && changed(v.id, v.barcode))
+    if (vTaken) { setTab('variacoes'); setOpenVar(vTaken.key); return setError(`O código de barras ${vTaken.barcode.trim()} (variação ${vTaken.label}) já existe nesta empresa (${takenBy(vTaken.barcode)}). Use outro código.`) }
     setBusy(true); setError('')
     // produto novo sem código: cria sozinho conforme a opção da empresa
     let autoCode: string | null = null
@@ -483,6 +508,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                       <Button type="button" variant="secondary" onClick={() => setScan(true)} className="shrink-0 px-2.5" aria-label="Escanear código"><ScanLine size={16} /></Button>
                       <Button type="button" variant="secondary" onClick={async () => { const c = await newCode(); if (c) setF((x) => ({ ...x, barcode: c })) }} disabled={!!f.barcode.trim()} className="shrink-0 px-2.5 text-emerald-700" aria-label="Gerar código automático" title="Gerar código automático (sem repetir)" data-testid="product-gen-code"><Wand2 size={16} /></Button>
                     </div>
+                    {mainTaken && <p className="mt-1 text-xs font-semibold text-red-600" data-testid="barcode-taken">Este código de barras já existe nesta empresa: {mainTaken}.</p>}
                     <CodeModePicker />
                   </div>
                   <div>
@@ -825,7 +851,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                               <input type="checkbox" checked={selVars.has(v.key)} onChange={(e) => setSelVars((s0) => { const n = new Set(s0); if (e.target.checked) n.add(v.key); else n.delete(v.key); return n })} className="h-4 w-4 accent-violet-600" aria-label={`Marcar ${v.label}`} data-testid="var-check" />
                               <button type="button" onClick={() => setOpenVar(open ? null : v.key)} className="min-w-0 text-left" data-testid="var-open">
                                 <span className="block truncate text-sm font-semibold uppercase">{v.custom && v.name.trim() ? v.name : autoName(v)}</span>
-                                <span className="block truncate font-mono text-xs text-slate-500">{v.barcode.trim() || <span className="font-sans text-amber-700">sem código</span>}{isPack && v.pack ? <span className="font-sans"> · {v.pack} na {boxWord}</span> : null}</span>
+                                <span className="block truncate font-mono text-xs text-slate-500">{takenBy(v.barcode) && <span className="mr-1 font-sans font-semibold text-red-600" data-testid="var-code-taken">código já existe ·</span>}{v.barcode.trim() || <span className="font-sans text-amber-700">sem código</span>}{isPack && v.pack ? <span className="font-sans"> · {v.pack} na {boxWord}</span> : null}</span>
                               </button>
                               <div title={`Atual: ${qtyFmt(stockNowV)} ${f.unit.toUpperCase()}`}><Input inputMode="decimal" value={v.stock !== '' ? v.stock : qtyIn(autoStock(v))} onChange={(e) => updVar(v.key, { stock: e.target.value })} className="px-2 text-right" aria-label={`Quantidade ${v.label}`} data-testid="var-stock-inline" /></div>
                               <div><Input money value={v.price} placeholder={money(piecePrice(v)) || '0,00'} onChange={(e) => updVar(v.key, { price: e.target.value })} className="text-right" aria-label={`Preço ${v.label}`} data-testid="var-price-inline" />{!open && <GapBadge g={varGaps[i]} small />}</div>
@@ -846,7 +872,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                           {isPack && <Field label={`Na ${boxWord} (peças)`}><Input inputMode="decimal" value={v.pack} placeholder="0" onChange={(e) => { setAutoSplit(false); updVar(v.key, { pack: e.target.value }) }} aria-label={`Peças de ${v.label} na caixa`} data-testid="variant-pack" /></Field>}
                           <Field label="Custo (R$)"><Input money inputMode="decimal" value={v.cost} placeholder={money(pieceCost(v)) || '0'} onChange={(e) => updVar(v.key, { cost: e.target.value })} aria-label={`Custo ${v.label}`} data-testid="variant-cost" />{!v.cost.trim() && pieceCost(v) > 0 && <span className="mt-0.5 block text-[11px] text-slate-400">automático</span>}</Field>
                           <Field label="Preço (R$)"><Input money inputMode="decimal" value={v.price} placeholder={money(piecePrice(v)) || '0'} onChange={(e) => updVar(v.key, { price: e.target.value })} aria-label={`Preço ${v.label}`} data-testid="variant-price" />{!v.price.trim() && piecePrice(v) > 0 && !varGaps[i] && <span className="mt-0.5 block text-[11px] text-slate-400">automático</span>}<GapBadge g={varGaps[i]} small /></Field>
-                          <div className="col-span-2 sm:col-span-1"><Field label="Código de barras"><div className="flex gap-1"><Input value={v.barcode} onChange={(e) => updVar(v.key, { barcode: e.target.value })} className="min-w-0 font-mono" inputMode="numeric" aria-label={`Código de barras ${v.label}`} data-testid="variant-barcode" />{!v.barcode.trim() && <Button type="button" variant="secondary" className="shrink-0 px-2.5 text-emerald-700" onClick={async () => { const c = await newCode(); if (c) updVar(v.key, { barcode: c }) }} aria-label={`Gerar código ${v.label}`} data-testid="variant-gen-code"><Wand2 size={15} /></Button>}</div></Field></div>
+                          <div className="col-span-2 sm:col-span-1"><Field label="Código de barras"><div className="flex gap-1"><Input value={v.barcode} onChange={(e) => updVar(v.key, { barcode: e.target.value })} className="min-w-0 font-mono" inputMode="numeric" aria-label={`Código de barras ${v.label}`} data-testid="variant-barcode" />{!v.barcode.trim() && <Button type="button" variant="secondary" className="shrink-0 px-2.5 text-emerald-700" onClick={async () => { const c = await newCode(); if (c) updVar(v.key, { barcode: c }) }} aria-label={`Gerar código ${v.label}`} data-testid="variant-gen-code"><Wand2 size={15} /></Button>}</div>{takenBy(v.barcode) && <p className="mt-1 text-xs font-semibold text-red-600">Já existe nesta empresa: {takenBy(v.barcode)}.</p>}</Field></div>
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                           {v.custom ? (
