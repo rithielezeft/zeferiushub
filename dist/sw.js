@@ -2,10 +2,10 @@
 // • Telas e arquivos do app: guardados neste aparelho.
 // • config.json: rede primeiro, cópia guardada quando sem internet (o app precisa dele para abrir).
 // • Dados do banco: quem cuida é o app (lib/offline.ts): cópia das leituras e fila de alterações.
-const BUILD = "5dd20cc8f2" // trocado no build pela versão
+const BUILD = "c69b1bd91f" // trocado no build pela versão
 const CACHE = `zh-shell-${BUILD}`
 // arquivos do app deste build (js, css, imagens): guardados na instalação para abrir sem internet
-const ASSETS = ["/assets/ano_novo-XCUOOMLM.webp","/assets/app-F01112EC.css","/assets/app-OJZ7XVHM.js","/assets/carnaval-KCZPQRWN.webp","/assets/chunk-73SC44GM.js","/assets/chunk-7TI3PUXX.js","/assets/chunk-G7SAJKV7.js","/assets/chunk-HRBW5FEG.js","/assets/chunk-IEBBGOER.js","/assets/chunk-NZGCCUFW.js","/assets/chunk-P7RYCUUM.js","/assets/chunk-VY3IYABY.js","/assets/chunk-WDLAZB2Q.js","/assets/criancas-W2QDHOK2.webp","/assets/natal-UB6IF6KF.webp","/assets/padrao-ZJLGNGII.webp","/assets/pascoa-4SP5JFZF.webp"]
+const ASSETS = ["/assets/ano_novo-XCUOOMLM.webp","/assets/app-3UVIPJCN.js","/assets/app-F01112EC.css","/assets/carnaval-KCZPQRWN.webp","/assets/chunk-73SC44GM.js","/assets/chunk-7TI3PUXX.js","/assets/chunk-EAXWNGPH.js","/assets/chunk-EXJJCGN4.js","/assets/chunk-IEBBGOER.js","/assets/chunk-JTKX4RMP.js","/assets/chunk-P7RYCUUM.js","/assets/chunk-VY3IYABY.js","/assets/chunk-WDLAZB2Q.js","/assets/criancas-W2QDHOK2.webp","/assets/natal-UB6IF6KF.webp","/assets/padrao-ZJLGNGII.webp","/assets/pascoa-4SP5JFZF.webp"]
 const SHELL = ['/', '/index.html', '/config.json', '/manifest.json', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/logo.png']
 
 self.addEventListener('install', (e) => {

@@ -29,6 +29,7 @@ import Reports from './pages/Reports'
 import OrderTypes from './pages/OrderTypes'
 import Integrations from './pages/Integrations'
 import Backup from './pages/Backup'
+import SmbImport from './pages/SmbImport'
 import Landing from './pages/Landing'
 import Receivables from './pages/Receivables'
 import Suggestions from './pages/Suggestions'
@@ -177,6 +178,7 @@ export function mount() {
             <Route path="empresa/planos" element={<Plans />} />
             <Route path="empresa/equipe" element={<RequireRole roles={['owner', 'admin']}><RequirePaid title="Equipe e permissões"><Team /></RequirePaid></RequireRole>} />
             <Route path="empresa/integracoes" element={<RequireRole roles={['owner', 'admin']}><Integrations /></RequireRole>} />
+            <Route path="empresa/importar" element={<RequireRole roles={['owner', 'admin']}><SmbImport /></RequireRole>} />
             <Route path="empresa/backup" element={<RequireRole roles={['owner', 'admin']}><Backup /></RequireRole>} />
             <Route path="empresa/api" element={<RequireRole roles={['owner', 'admin']}><ApiAccess /></RequireRole>} />
             <Route path="empresa/paginas" element={<RequireRole roles={['owner', 'admin']}><CompanyPages /></RequireRole>} />
