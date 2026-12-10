@@ -509,6 +509,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                 )}
               </Section>
 
+              {!gradeMode && (
               <Section icon={PackageOpen} title="Como você compra" tour="buy" testid="buy-section">
                 {isPack ? (
                   <div className="grid gap-3 sm:grid-cols-3" data-testid="box-section">
@@ -558,6 +559,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                   </button>
                 )}
               </Section>
+              )}
 
               <Section icon={SlidersHorizontal} title="Organização" tour="organize">
                 <div className="grid gap-3 sm:grid-cols-3">
