@@ -71,20 +71,48 @@ export function parseMoney(v: unknown): number {
 export const formatMoney = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement>; /** campo de valor em reais: "R$" na frente, aceita vírgula e ponto e arruma ao sair */ money?: boolean }
+/** Digitação tipo maquininha: cada número entra pelos centavos ("5" → 0,05; "5000" → 50,00). */
+export function centsMask(raw: string) {
+  const neg = /^\s*-/.test(raw)
+  const digits = raw.replace(/\D/g, '').replace(/^0+/, '')
+  if (!digits) return ''
+  return (neg ? '-' : '') + formatMoney(parseInt(digits.slice(-13), 10) / 100)
+}
 export function Input({ money, ...props }: InputProps) {
-  if (!money) return <input {...props} className={fieldCls(props.className)} />
+  const typed = useRef(false)
+  if (!money) {
+    // quantidade zerada aparece vazia (o "0" fica só de dica), para digitar sem apagar o zero
+    const numeric = props.inputMode === 'decimal' || props.inputMode === 'numeric'
+    const blank = numeric && !typed.current && typeof props.value === 'string' && /^0([.,]0*)?$/.test(props.value.trim())
+    if (!numeric) return <input {...props} className={fieldCls(props.className)} />
+    return <input {...props} value={blank ? '' : props.value} placeholder={props.placeholder ?? (blank ? '0' : undefined)}
+      onFocus={(e) => { typed.current = false; props.onFocus?.(e) }}
+      onChange={(e) => { typed.current = true; props.onChange?.(e) }}
+      onBlur={(e) => { typed.current = false; props.onBlur?.(e) }}
+      className={fieldCls(props.className)} />
+  }
   const fixed = !!props.className && /(^|\s)w-(?!full\b)\S+/.test(props.className)
   const fire = (value: string, e: React.FocusEvent<HTMLInputElement> | React.KeyboardEvent<HTMLInputElement>) => {
     if (value === e.currentTarget.value) return
     props.onChange?.({ ...e, target: { ...e.currentTarget, value }, currentTarget: { ...e.currentTarget, value } } as unknown as React.ChangeEvent<HTMLInputElement>)
   }
   const tidy = (raw: string) => { const n = parseMoney(raw); return raw.trim() === '' || Number.isNaN(n) ? raw : formatMoney(n) }
+  const shown = typeof props.value === 'string' ? (parseMoney(props.value) === 0 && !typed.current ? '' : tidy(props.value)) : props.value
+  const end = (el: HTMLInputElement) => requestAnimationFrame(() => { try { if (el.selectionStart !== el.selectionEnd) return; const n = el.value.length; el.setSelectionRange(n, n) } catch { /* */ } })
   return (
     <span className={cx('relative inline-flex', fixed ? 'shrink-0' : 'w-full', props.className?.match(/(^|\s)(w-\S+)/)?.[2])}>
       <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" aria-hidden>R$</span>
-      <input {...props} type="text" inputMode="decimal" autoComplete="off"
-        onChange={(e) => { e.target.value = e.target.value.replace(/[^\d,.\-\s]/g, ''); props.onChange?.(e) }}
-        onBlur={(e) => { fire(tidy(e.currentTarget.value), e); props.onBlur?.(e) }}
+      <input {...props} value={shown} type="text" inputMode="numeric" autoComplete="off"
+        onFocus={(e) => { typed.current = false; end(e.currentTarget); props.onFocus?.(e) }}
+        onChange={(e) => {
+          typed.current = true
+          // tecla a tecla (ou apagando): entra pelos centavos; colar um valor inteiro ("79,90", "80") mantém o valor colado
+          const ne = e.nativeEvent as InputEvent
+          const key = (ne.inputType === 'insertText' && (ne.data ?? '').length <= 1) || /^delete/.test(ne.inputType ?? '') || !ne.inputType
+          e.target.value = key ? centsMask(e.target.value) : (() => { const n = parseMoney(e.target.value); return Number.isNaN(n) ? '' : formatMoney(n) })()
+          props.onChange?.(e); end(e.target)
+        }}
+        onBlur={(e) => { typed.current = false; fire(tidy(e.currentTarget.value), e); props.onBlur?.(e) }}
         onKeyDown={(e) => { if (e.key === 'Enter') fire(tidy(e.currentTarget.value), e); props.onKeyDown?.(e) }}
         className={cx(fieldCls(props.className), 'w-full pl-9')} />
     </span>

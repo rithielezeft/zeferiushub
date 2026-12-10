@@ -369,7 +369,10 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
     setMenu(false); setSaved(null)
     goWith(navigate, `/estoque/produtos/novo?copia=${Date.now()}`, { draft: d })
   }
-  const goTab = (t: Tab) => { if (t !== 'dados' && !named) { document.querySelector<HTMLInputElement>('[data-testid=product-name]')?.focus(); return } setError(''); setTab(t) }
+  // grade: sem etapa de preço (o preço é de cada variação), vai direto para Variações
+  const gradeMode = grade && !isPack
+  useEffect(() => { if (gradeMode && tab === 'preco') setTab('variacoes') }, [gradeMode, tab])
+  const goTab = (t: Tab) => { if (t === 'preco' && gradeMode) t = 'variacoes'; if (t !== 'dados' && !named) { document.querySelector<HTMLInputElement>('[data-testid=product-name]')?.focus(); return } setError(''); setTab(t) }
   const tourSteps: TourStep[] = [
     { target: 'name', title: '1. Dados do produto', text: 'Comece pelo nome, do jeito que o cliente procura. Ele libera as outras etapas.', before: () => setTab('dados') },
     { target: 'barcode', title: 'Código de barras', text: <>Bipe com o leitor, use a câmera ou toque na <b>varinha</b> para o sistema gerar um código que nunca se repete.</> },
@@ -387,7 +390,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
     { k: 'preco', label: 'Preço e lucro', short: 'Preço', icon: BadgeDollarSign, color: 'text-emerald-600 border-emerald-600' },
     { k: 'variacoes', label: 'Variações', short: 'Variações', icon: Layers, color: 'text-violet-600 border-violet-600', badge: vars.length ? String(vars.length) : undefined },
     { k: 'estoque', label: 'Estoque', short: 'Estoque', icon: Boxes, color: 'text-sky-600 border-sky-600' },
-  ]
+  ].filter((t) => !(gradeMode && t.k === 'preco'))
 
   return (
     <div className="pb-40 lg:pb-24" data-testid="product-form">
@@ -446,7 +449,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
             </button>
 
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <SumCard icon={BadgeDollarSign} tone="from-emerald-500 to-emerald-700" label={packVars ? 'Preço da caixa' : 'Preço de venda'} value={brl(boxPrice)} onEdit={() => goTab('preco')} testid="sum-price" />
+              <SumCard icon={BadgeDollarSign} tone="from-emerald-500 to-emerald-700" label={packVars ? 'Preço da caixa' : 'Preço de venda'} value={brl(boxPrice)} onEdit={() => goTab(gradeMode ? 'variacoes' : 'preco')} testid="sum-price" />
               <SumCard icon={Boxes} tone="from-sky-500 to-sky-700" label="Estoque" value={`${qtyFmt(stockNow)} ${vars.length && isPack ? 'peças' : f.unit.toUpperCase()}`} onEdit={() => goTab('estoque')} testid="sum-stock"
                 warn={!vars.length && num(f.min_stock) > 0 && stockNow <= num(f.min_stock)} />
               <SumCard icon={Calculator} tone={profit >= 0 ? 'from-violet-500 to-violet-700' : 'from-red-500 to-red-700'} label={packVars ? 'Lucro da caixa' : 'Lucro por un.'} value={`${brl(profit)}`} sub={boxPrice > 0 ? `${margin.toFixed(1).replace('.', ',')}% de margem` : undefined} onEdit={() => goTab('preco')} />
@@ -602,7 +605,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
               </Section>
 
               <div className="flex justify-end">
-                <Button type="button" variant="secondary" onClick={() => goTab('preco')} disabled={!named} data-testid="next-preco">Continuar →</Button>
+                <Button type="button" variant="secondary" onClick={() => goTab(gradeMode ? 'variacoes' : 'preco')} disabled={!named} data-testid="next-preco">{gradeMode ? 'Continuar para Variações →' : 'Continuar →'}</Button>
               </div>
             </div>
           )}
@@ -875,7 +878,7 @@ function Form({ product, source, duplicate, variants, list, preset, reload, draf
                 )}
               </Section>
               <div className="flex justify-between">
-                <Button type="button" variant="secondary" onClick={() => goTab('preco')}>← Preço e lucro</Button>
+                <Button type="button" variant="secondary" onClick={() => goTab(gradeMode ? 'dados' : 'preco')}>{gradeMode ? '← Dados' : '← Preço e lucro'}</Button>
                 <Button type="button" variant="secondary" onClick={() => goTab('estoque')} data-testid="next-estoque">Continuar →</Button>
               </div>
             </div>
